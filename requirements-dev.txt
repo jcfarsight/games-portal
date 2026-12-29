@@ -1,0 +1,4 @@
+# Only for running the tests. The code that runs in AWS needs nothing installed.
+boto3==1.45.9
+moto[s3,ssm]==5.2.7
+pytest==9.1.1
