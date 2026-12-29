@@ -239,6 +239,15 @@ it("shows a tile when AWS no longer has the picture", async () => {
   expect(pictures()).toEqual([]);
 });
 
+it("tries a failed picture again when you come back to the page", async () => {
+  answers[COVER] = { status: 503 };
+  await open();
+  await waitFor(() => expect(document.querySelector(".tile")).toBeTruthy());
+  delete answers[COVER];
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(pictures()).toHaveLength(1));
+});
+
 it("doesn't fetch a picture that's hidden or still off screen", async () => {
   answers["/api/hidden"] = { body: { hidden: ["steam-10"] } };
   await open();

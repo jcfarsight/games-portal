@@ -10,7 +10,7 @@ if (address && !/^https:\/\/[a-z0-9]+\.cloudfront\.net$/.test(address)) {
 
 // GitHub Pages can't send security headers, so the page carries its own rules. It may only
 // talk to our AWS address, and only show pictures that it fetched from there itself.
-const RULES = [
+export const RULES = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",

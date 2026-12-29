@@ -89,8 +89,8 @@ There is one environment, production.
 
 The password is random and 25 characters long, so guessing it isn't practical. The page keeps it
 in the browser until you sign out in Settings. Browsers share that storage between all pages on
-`jcfarsight.github.io`, so any script running on another of your pages there could read it. Only
-put scripts you trust on those.
+`jcfarsight.github.io`, so any script running on another of your pages there could read it, see
+your lists and change what's hidden. Only put scripts you trust on those.
 
 ## Setting it up
 
@@ -103,7 +103,13 @@ On GitHub, once:
    publishes pages from public repositories.
 2. Under **Settings > Pages**, set **Source** to **GitHub Actions**.
 
-Then on your computer, from the `main` branch:
+Then on your computer, in PowerShell. Start with the newest code, in your copy of this repository
+(on a new computer, `git clone https://github.com/jcfarsight/games-portal` makes one):
+
+```powershell
+git switch main
+git pull
+```
 
 1. Get a free Steam Web API key at <https://steamcommunity.com/dev/apikey>. Any domain name will
    do, such as `localhost`.
@@ -131,9 +137,12 @@ Then on your computer, from the `main` branch:
    ```
 
 7. The first release writes the AWS address to `web/aws.json`, and Terraform's versions to
-   `infra/.terraform.lock.hcl`. Commit both and push:
+   `infra/.terraform.lock.hcl`. Commit both and push. The first two lines keep your own email
+   address out of the public history:
 
    ```powershell
+   git config user.name jcfarsight
+   git config user.email jcfarsight@users.noreply.github.com
    git add web/aws.json infra/.terraform.lock.hcl
    git commit -m "Connect the page to AWS"
    git push
@@ -143,7 +152,7 @@ GitHub tests that push and publishes the page a few minutes later. The **Actions
 it's going, and **Run workflow** there tries again.
 
 To release a change later, merge it, and GitHub publishes the page. If `collector/`, `api/` or
-`infra/` changed too, repeat steps 4 and 6. To change the password, run
+`infra/` changed too, run `git pull` and repeat steps 4 and 6. To change the password, run
 `node scripts/setup.mjs --new-login` and then release.
 
 Steam's lists work without the key. Only the achievements page needs it.

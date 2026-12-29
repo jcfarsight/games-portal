@@ -9,6 +9,7 @@ export function useCover(path: string | null) {
   const frame = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [cover, setCover] = useState<{ path: string; address: string | null } | null>(null);
+  const [tries, setTries] = useState(0);
   const waiting = path !== null && !near;
 
   useEffect(() => {
@@ -38,13 +39,23 @@ export function useCover(path: string | null) {
       if (address) URL.revokeObjectURL(address);
       setCover(null);
     };
-  }, [path, near]);
+  }, [path, near, tries]);
 
   const current = cover?.path === path ? cover : null;
+  const failed = current !== null && current.address === null;
+
+  // It may only have been the connection, so try again when you come back to the page.
+  useEffect(() => {
+    if (!failed) return;
+    const back = () => document.visibilityState === "visible" && setTries((count) => count + 1);
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [failed]);
+
   return {
     frame,
     address: current?.address ?? null,
-    failed: current !== null && current.address === null,
+    failed,
     fail: () => path !== null && setCover({ path, address: null }),
   };
 }

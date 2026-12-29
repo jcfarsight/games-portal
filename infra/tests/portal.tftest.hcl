@@ -50,7 +50,7 @@ run "everything_in_aws_is_behind_the_login" {
   assert {
     condition = (
       aws_cloudfront_function.login.publish &&
-      strcontains(aws_cloudfront_function.login.code, "statusCode: 401") &&
+      strcontains(aws_cloudfront_function.login.code, "answer(401,") &&
       strcontains(aws_cloudfront_function.login.code, var.login_hash)
     )
     error_message = "The login function must hold the login's hash."

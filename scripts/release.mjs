@@ -22,17 +22,18 @@ if (!output.ok) stop("Terraform finished, but its answers couldn't be read.");
 const { address, collector } = JSON.parse(output.out);
 
 console.log("\n2 of 3: checking the address");
-const note = join(ROOT, "web", "aws.json");
-if (JSON.parse(readFileSync(note, "utf8")).address !== address.value) {
-  writeFileSync(note, `{ "address": "${address.value}" }\n`);
-}
 let trouble;
 for (let tries = 0; tries < 6; tries += 1) {
   if (tries > 0) await wait(10_000);
   trouble = await troubleReaching(address.value);
   if (!trouble) break;
 }
-console.log(trouble ? `${address.value} has a problem: ${trouble}` : `${address.value} asks for the login, as it should.`);
+if (trouble) stop(`${address.value} has a problem: ${trouble}\nThe page wouldn't work, so nothing after this was done. It's safe to run this again.`);
+console.log(`${address.value} asks for the password, as it should.`);
+const note = join(ROOT, "web", "aws.json");
+if (JSON.parse(readFileSync(note, "utf8")).address !== address.value) {
+  writeFileSync(note, `{ "address": "${address.value}" }\n`);
+}
 
 console.log("\n3 of 3: collecting the games");
 const folder = mkdtempSync(join(tmpdir(), "games-portal-"));
@@ -54,10 +55,12 @@ const FILES = ["web/aws.json", "infra/.terraform.lock.hcl"];
 const changed = read("git", ["status", "--porcelain", "--", ...FILES]);
 if (!changed.ok || changed.out) {
   console.log(`
-Now tell the page where AWS is. Run these on the main branch:
+Now tell the page where AWS is. The first two lines keep your own email address out of the
+public history.
 
+  git config user.name jcfarsight
+  git config user.email jcfarsight@users.noreply.github.com
   git add ${FILES.join(" ")}
   git commit -m "Connect the page to AWS"
   git push`);
 }
-if (trouble) stop("The page won't work until the problem in step 2 is fixed.");
