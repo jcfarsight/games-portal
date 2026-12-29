@@ -44,6 +44,7 @@ def refresh_progress(games, progress, now, key, steam_id, *, clock=time.monotoni
 
 def _publish_problem(storage, now, message):
     """Say what's wrong, and keep showing the last good list."""
+    used = pipeline.read_notes(storage, "library").get("covers") or {}
     previous = storage.read_published("library") or {}
     pipeline.publish(
         storage,
@@ -56,6 +57,7 @@ def _publish_problem(storage, now, message):
             "pending": previous.get("pending", 0),
             "games": previous.get("games") or [],
         },
+        {known.get("name") for known in used.values()},
     )
     return {"message": message}
 
@@ -145,5 +147,6 @@ def run(storage, now, *, steam_key=None, steam_id=None, pause=time.sleep):
             "pending": pending,
             "games": entries,
         },
+        cover_store.touched,
     )
     return {"games": len(entries), "pending": pending}

@@ -92,8 +92,10 @@ class Covers:
         self.storage = storage
         self.hidden = hidden
         self.saved = saved  # {appid: {"address": ..., "name": ...}}
-        self.files = storage.covers()
+        self.files = set(storage.covers())
         self.used = {}
+        # Every file this job has had a hand in, now or on its last run.
+        self.touched = {known.get("name") for known in saved.values()}
 
     def get(self, appid, address):
         """(name, "") for a cover, or (None, reason) for a tile."""
@@ -110,6 +112,7 @@ class Covers:
             log(f"cover for {appid}: {type(error).__name__}: {error}")
             return None, "error"
         self.files.add(name)
+        self.touched.add(name)
         self.used[str(appid)] = {"address": address, "name": name}
         return name, ""
 
@@ -349,12 +352,18 @@ def run(storage, now, *, steam_key=None, itad_key=None, pause=time.sleep):
             "giveaways": giveaways,
             "newOnSteam": new_on_steam,
         },
+        cover_store.touched,
     )
     return {"giveaways": len(giveaways), "newOnSteam": len(new_on_steam)}
 
 
-def publish(storage, name, value):
-    """Publish a list, then delete every cover that no list uses any more."""
+def publish(storage, name, value, touched):
+    """Publish a list, then delete the covers that no list uses any more.
+
+    touched: the files this job has handled. The other job may be running at the same
+    time, so a file it has just saved is left alone, unless it's a day old and still
+    not in use.
+    """
     # Read again: you may have hidden a picture while this run was going.
     hidden = {f"steam-{appid}" for appid in storage.hidden()}
     for entries in value.values():
@@ -370,6 +379,7 @@ def publish(storage, name, value):
         for entries in published.values():
             if isinstance(entries, list):
                 in_use |= {entry.get("cover") for entry in entries if entry.get("cover")}
-    for cover in storage.covers():
-        if f"{covers.FOLDER}{cover}" not in in_use:
+    yesterday = time.time() - 86400
+    for cover, saved in storage.covers().items():
+        if f"{covers.FOLDER}{cover}" not in in_use and (cover in touched or saved < yesterday):
             storage.delete_cover(cover)

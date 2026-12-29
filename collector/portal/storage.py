@@ -17,9 +17,9 @@ class Storage:
         self.web = web_bucket
         self.state = state_bucket
 
-    def _keys(self, bucket, prefix):
+    def _list(self, bucket, prefix):
         pages = self.client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix)
-        return [entry["Key"] for page in pages for entry in page.get("Contents", [])]
+        return [entry for page in pages for entry in page.get("Contents", [])]
 
     def _read(self, bucket, key):
         try:
@@ -48,11 +48,9 @@ class Storage:
 
     def hidden(self):
         """Steam ids of the games whose picture you've hidden."""
-        return {
-            int(key.removeprefix(HIDDEN).removeprefix("steam-"))
-            for key in self._keys(self.state, HIDDEN)
-            if key.removeprefix(HIDDEN).removeprefix("steam-").isdigit()
-        }
+        names = [entry["Key"].removeprefix(HIDDEN) for entry in self._list(self.state, HIDDEN)]
+        numbers = [name.removeprefix("steam-") for name in names]
+        return {int(number) for number in numbers if number.isdigit()}
 
     def save_cover(self, name, data, content_type):
         self.client.put_object(
@@ -64,7 +62,11 @@ class Storage:
         )
 
     def covers(self):
-        return {key.removeprefix(COVERS) for key in self._keys(self.web, COVERS)}
+        """{name: when it was saved, in seconds}"""
+        return {
+            entry["Key"].removeprefix(COVERS): entry["LastModified"].timestamp()
+            for entry in self._list(self.web, COVERS)
+        }
 
     def delete_cover(self, name):
         self.client.delete_object(Bucket=self.web, Key=COVERS + name)

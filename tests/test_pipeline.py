@@ -78,7 +78,7 @@ def test_a_cover_is_taken_down_when_the_labels_change(internet, run, storage):
     assert run()["newOnSteam"][0]["cover"]
     internet.newest[0]["content_descriptorids"] = [1]
     assert run(NOW + 6 * HOUR)["newOnSteam"][0]["cover"] is None
-    assert storage.covers() == set()
+    assert not storage.covers()
 
 
 def test_store_pages_that_stop_answering_lose_their_pictures_in_the_end(internet, run):
@@ -95,7 +95,7 @@ def test_a_hidden_picture_stays_hidden(internet, run, storage):
     storage.client.put_object(Bucket="state", Key="hidden/steam-10", Body=b"")
     game = run(NOW + 6 * HOUR)["newOnSteam"][0]
     assert (game["cover"], game["tileReason"]) == (None, "hidden")
-    assert storage.covers() == set()
+    assert not storage.covers()
 
 
 def test_hiding_a_picture_while_a_run_is_going_still_counts(internet, run, storage, monkeypatch):
@@ -108,7 +108,7 @@ def test_hiding_a_picture_while_a_run_is_going_still_counts(internet, run, stora
     monkeypatch.setattr(storage, "save_cover", save_then_hide)
     game = run()["newOnSteam"][0]
     assert (game["cover"], game["tileReason"]) == (None, "hidden")
-    assert storage.covers() == set()
+    assert not storage.covers()
 
 
 def test_a_picture_is_fetched_once(internet, run):
@@ -220,4 +220,14 @@ def test_a_later_picture_check_applies_before_anything_is_saved(internet, run, s
     monkeypatch.setattr(covers, "PICTURE_CHECKS", [lambda data, appid: False])
     game = run()["newOnSteam"][0]
     assert (game["cover"], game["tileReason"]) == (None, "error")
-    assert storage.covers() == set()
+    assert not storage.covers()
+
+
+def test_a_cover_the_other_job_has_just_saved_is_left_alone(internet, run, storage, monkeypatch):
+    storage.save_cover("99-0123456789abcdef.jpg", JPEG, "image/jpeg")
+    run()
+    assert "99-0123456789abcdef.jpg" in storage.covers()
+    day_later = pipeline.time.time() + 2 * 86400
+    monkeypatch.setattr(pipeline.time, "time", lambda: day_later)
+    game = run(NOW + 6 * HOUR)["newOnSteam"][0]
+    assert list(storage.covers()) == [game["cover"].removeprefix("covers/")]

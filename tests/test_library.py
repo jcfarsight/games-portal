@@ -125,4 +125,4 @@ def test_the_last_list_still_respects_a_newly_hidden_picture(internet, run, stor
     storage.client.put_object(Bucket="state", Key="hidden/steam-1", Body=b"")
     internet.down = {"GetOwnedGames"}
     assert run(NOW + DAY)["games"][0]["cover"] is None
-    assert storage.covers() == set()
+    assert not storage.covers()
