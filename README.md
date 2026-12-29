@@ -1,8 +1,143 @@
 # Games portal
 
-A private website for one person. It lists games that are free right now on Steam,
-Epic, GOG and Amazon, shows age ratings for each one, and lists owned Steam games with
-achievements still to earn.
+A private website for one person. It shows:
 
-Covers are only shown for games whose Steam labels, tags and ratings are all clean.
-Everything else gets a plain tile.
+- **Free now:** games that can be claimed for free on Steam, Epic and GOG
+- **New on Steam:** free games released in the last 30 days, newest first, up to 600
+- **My unfinished games:** owned Steam games with achievements still to earn
+
+Every game has its official age ratings with the reasons, and links to fuller parents'
+guides.
+
+## How pictures are kept safe
+
+The only pictures on the site are store covers, saved to our own storage after these
+checks. The browser is told to refuse pictures from anywhere else.
+
+| What Steam says about the game | What the site does |
+| --- | --- |
+| Labelled adults only or frequent nudity or sexual content, tagged Hentai, or an adult title | Never listed |
+| Labelled some nudity or sexual content, or with a label this site doesn't know | Plain tile |
+| Tagged Nudity, Sexual Content, Anime or similar (see `TILE_TAGS`) | Plain tile |
+| Sexual words in its name, descriptions, developer's note or rating reasons | Plain tile |
+| Rated adults only (AO or X18+), or refused a rating without violence as the reason | Plain tile |
+| Marked mature or rated 17 and over, with no reason given | Plain tile |
+| No labels, no tags, or never successfully checked | Plain tile |
+| Everything else, violent games included | Cover |
+
+**Mature with no reason given:** Steam's "general mature content" label, an 18 rating and words
+like "mature themes" don't say whether they mean violence or sex. The cover only shows when
+something does say, and it isn't sexual: Steam's violence label or tags, the developer's note, or
+the reasons from a board that rated the game 15 or over. "No violence" doesn't count as a reason.
+
+A tile shows the name, ratings and links, without the description.
+
+Labels and tags are read again on every run. Store pages are read again about once a day for
+free games, and every few days for owned ones. If Steam's
+store pages stop answering, the last good answer counts for seven days, and then the cover
+goes.
+
+Epic and GOG have no labels of their own, so their games are looked up on Steam. The names
+have to be the same. If two Steam games share the name, the game gets a plain tile, unless the
+post about it links to one of them.
+
+**Hide this** on any picture deletes our copy and hides it on every device. A page that's already
+open somewhere else catches up when you go back to it. Settings can turn off all pictures.
+
+What this can't do:
+
+- Nothing looks at the pictures themselves, so a game Steam labelled wrongly can still show its
+  cover.
+- Steam works out some ages itself from a questionnaire, and gives harmless games an 18. Those
+  ages are ignored. The reasons that come with them still count.
+- An adult game can be listed by name if Steam's labels can't be reached. It never gets a picture.
+
+To change it:
+
+- To hide covers of violent games as well, and of everything marked mature or rated 17 and over,
+  set `SHOW_VIOLENT` to `False` in `collector/portal/config.py`.
+- To add a word that should count as sexual, put it in `collector/portal/words.py`.
+- To look at the pictures themselves, for example with Amazon Rekognition, add a check to
+  `PICTURE_CHECKS` in `collector/portal/covers.py`. Covers that are already saved go through it
+  too.
+
+## How it fits together
+
+```
+schedule -> collector (Lambda) -> S3 -> CloudFront (login) -> website
+                                         |
+                             Hide this -> api (Lambda)
+```
+
+| Folder | What's in it |
+| --- | --- |
+| `collector/` | Python that collects and checks games. Runs every 6 hours, and nightly for achievements. |
+| `api/` | Python behind the Hide this button |
+| `web/` | The website, in React and TypeScript |
+| `infra/` | The AWS set-up, in Terraform |
+| `scripts/` | Set-up and release |
+
+There is one environment, production.
+
+## Setting it up
+
+You need Node 22.12 or later, Terraform 1.10 or later and the AWS CLI, all on your own computer.
+
+1. Get a free Steam Web API key at <https://steamcommunity.com/dev/apikey>. Any domain name will
+   do, such as `localhost`.
+2. Find your 17-digit Steam ID on Steam, under **Account details**.
+3. In Steam, set **Edit Profile > Privacy Settings > Game details** to Public. Steam won't share
+   achievements otherwise.
+4. Sign in to AWS in PowerShell, with the name of your own profile:
+
+   ```powershell
+   aws sso login --profile YOUR-PROFILE
+   $env:AWS_PROFILE = "YOUR-PROFILE"
+   ```
+
+5. Run the set-up. It asks which account to use, stores the keys in AWS, and shows the site's
+   password once.
+
+   ```powershell
+   node scripts/setup.mjs
+   ```
+
+6. Release. Terraform lists what it will make, and waits for you to type `yes`.
+
+   ```powershell
+   node scripts/release.mjs
+   ```
+
+The first release also makes `infra/.terraform.lock.hcl`. Commit it, so later releases use the
+same versions.
+
+To release a change later, repeat steps 4 and 6. To change the password, run
+`node scripts/setup.mjs --new-login` and then release.
+
+Steam's lists work without the key. Only the achievements page needs it.
+
+To release from a second computer, copy `infra/settings.auto.tfvars` and `infra/backend.hcl` to
+it. They aren't in GitHub. Running the set-up there works too, but it makes a new password.
+
+## Good to know
+
+- The Steam and Epic lists come from services those stores don't document, so they can change
+  without notice. If one stops, the site says so and shows its last good list for three days.
+- GOG has no list of its own. Its giveaways come from the public feeds of two Steam groups, which
+  give no end date, so they are shown for three days after they're posted.
+- Amazon's free games are a link for now. IsThereAnyDeal lists them and GOG's, but isn't giving
+  out new keys until early 2027. The code for it is in `collector/portal/stores.py` and has
+  only been tested against its documentation. It switches on when there is a key at
+  `/games-portal/itad-key` in AWS Parameter Store.
+
+## Tests
+
+```
+python -m pip install -r requirements-dev.txt
+python -m pytest
+cd web; npm ci; npm test; cd ..
+node --test scripts/login.test.mjs
+cd infra; terraform init -backend=false; terraform test
+```
+
+GitHub runs them on every push. It has no access to AWS.
