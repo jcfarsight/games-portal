@@ -31,6 +31,7 @@ export async function troubleReaching(address, asking = ask) {
     }
     return "";
   } catch (error) {
-    return error.message;
+    // Some connection errors come without a message.
+    return error.message || error.code || "it couldn't be reached.";
   }
 }

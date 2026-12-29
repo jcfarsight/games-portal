@@ -88,9 +88,10 @@ There is one environment, production.
   the password.
 
 The password is random and 25 characters long, so guessing it isn't practical. The page keeps it
-in the browser until you sign out in Settings. Browsers share that storage between all pages on
-`jcfarsight.github.io`, so any script running on another of your pages there could read it, see
-your lists and change what's hidden. Only put scripts you trust on those.
+in the browser until you sign out in Settings, though Safari forgets it after a week without a
+visit. Browsers share that storage between all pages on `jcfarsight.github.io`, so any script
+running on another of your pages there could read it, see your lists and change what's hidden.
+Only put scripts you trust on those.
 
 ## Setting it up
 

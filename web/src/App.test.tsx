@@ -310,6 +310,36 @@ describe("the login", () => {
     expect(localStorage.getItem("games-portal-login")).toBeNull();
   });
 
+  it("doesn't take a password that AWS couldn't check", async () => {
+    remember(null);
+    await open();
+    vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
+    signIn("wrong");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/had a problem/));
+    expect(localStorage.getItem("games-portal-login")).toBeNull();
+  });
+
+  it("follows other tabs when they sign out or in", async () => {
+    await open();
+    const elsewhere = (key: string | null) => act(() => void window.dispatchEvent(new StorageEvent("storage", { key })));
+    localStorage.removeItem("games-portal-login");
+    elsewhere("games-portal-login");
+    expect(screen.getByLabelText("Password")).toBeTruthy();
+    localStorage.setItem("games-portal-login", "right");
+    elsewhere("games-portal-login");
+    await waitFor(() => expect(screen.getByRole("link", { name: "Paper Trains" })).toBeTruthy());
+  });
+
+  it("uses a newer password from another tab instead of forgetting it", async () => {
+    remember("old");
+    localStorage.setItem("games-portal-login", "right");
+    await open();
+    expect(localStorage.getItem("games-portal-login")).toBe("right");
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Paper Trains" })).toBeTruthy());
+  });
+
   it("comes back when the password has been changed", async () => {
     remember("old");
     await open();

@@ -22,6 +22,7 @@ test("anything a browser would trip over is named", async () => {
     assert.match(await troubleReaching("https://x", site({ ...good, ...change })), words);
   }
   assert.equal(await troubleReaching("https://x", () => Promise.reject(new Error("no such host"))), "no such host");
+  assert.match(await troubleReaching("https://x", () => Promise.reject(new AggregateError([]))), /reached/);
 });
 
 test("AWS and this check agree on where the page is", () => {

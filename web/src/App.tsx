@@ -377,7 +377,7 @@ function SettingsPage({
         ))}
       </ul>
       <h2>Login</h2>
-      <p>This device remembers the password until you sign out.</p>
+      <p>This browser remembers the password until you sign out. Safari forgets it after a week without a visit.</p>
       <button type="button" onClick={() => remember(null)}>
         Sign out
       </button>

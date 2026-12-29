@@ -17,16 +17,25 @@ function read(): string | null {
 let password = read();
 const watchers = new Set<() => void>();
 
+function tell(next: string | null) {
+  password = next;
+  watchers.forEach((watcher) => watcher());
+}
+
+// Signing in or out in one tab does the same in the others.
+window.addEventListener("storage", (event) => {
+  if (event.key === NAME || event.key === null) tell(read());
+});
+
 /** Remembers the password on this device, or forgets it. */
 export function remember(next: string | null): void {
-  password = next;
   try {
     if (next === null) localStorage.removeItem(NAME);
     else localStorage.setItem(NAME, next);
   } catch {
     // Private windows can refuse to save. The login still works until you leave.
   }
-  watchers.forEach((watcher) => watcher());
+  tell(next);
 }
 
 export function useSignedIn(): boolean {
@@ -54,7 +63,12 @@ export async function askAws(path: string, init?: RequestInit): Promise<Response
   const login = password;
   if (login === null) throw new Error("not signed in");
   const answer = await send(path, login, init);
-  if (answer.status === 401 && login === password) remember(null);
+  if (answer.status === 401 && login === password) {
+    // Another tab may have saved a newer password already.
+    const saved = read();
+    if (saved === null || saved === login) remember(null);
+    else tell(saved);
+  }
   return answer;
 }
 
@@ -67,6 +81,7 @@ export async function signIn(login: string): Promise<string> {
     return "AWS couldn’t be reached. Check your connection and try again.";
   }
   if (answer.status === 401) return "That password isn’t right.";
+  if (!answer.ok) return "AWS had a problem. Try again in a minute.";
   remember(login);
   return "";
 }
