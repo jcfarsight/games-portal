@@ -69,6 +69,7 @@ export async function askAws(path: string, init?: RequestInit): Promise<Response
     if (saved === null || saved === login) remember(null);
     else tell(saved);
   }
+  if (answer.status === 401 && password !== null && password !== login) return askAws(path, init);
   return answer;
 }
 

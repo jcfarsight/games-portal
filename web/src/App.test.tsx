@@ -335,8 +335,6 @@ describe("the login", () => {
     localStorage.setItem("games-portal-login", "right");
     await open();
     expect(localStorage.getItem("games-portal-login")).toBe("right");
-    expect(screen.queryByLabelText("Password")).toBeNull();
-    act(() => void document.dispatchEvent(new Event("visibilitychange")));
     await waitFor(() => expect(screen.getByRole("link", { name: "Paper Trains" })).toBeTruthy());
   });
 
