@@ -17,12 +17,18 @@ checks. The browser is told to refuse pictures from anywhere else.
 | What Steam says about the game | What the site does |
 | --- | --- |
 | Labelled adults only or frequent nudity or sexual content, tagged Hentai, or an adult title | Never listed |
-| Any other mature label, including violence | Plain tile |
-| Tagged Anime, Nudity, Gore or similar (see `TILE_TAGS`) | Plain tile |
-| Adult words in its name, description or rating reasons | Plain tile |
-| Rated 17 or over by a ratings board | Plain tile |
+| Labelled some nudity or sexual content, or with a label this site doesn't know | Plain tile |
+| Tagged Nudity, Sexual Content, Anime or similar (see `TILE_TAGS`) | Plain tile |
+| Sexual words in its name, description, developer's note or rating reasons | Plain tile |
+| Refused a rating, or rated adults only (AO or X18+) | Plain tile |
+| Marked mature or rated 17 and over, with no reason given | Plain tile |
 | No labels, no tags, or never successfully checked | Plain tile |
-| Everything clean | Cover |
+| Everything else, violent games included | Cover |
+
+**Mature with no reason given:** Steam's "general mature content" label, an 18 rating and words
+like "mature themes" don't say whether they mean violence or sex. The cover only shows when
+something does say, and it isn't sexual: Steam's violence label or tags, the developer's note, or
+the reasons from a ratings board.
 
 A tile shows the name, ratings and links, without the description.
 
@@ -48,8 +54,8 @@ What this can't do:
 
 To change it:
 
-- To show covers of violent games, change `PICTURE_LABELS` in `collector/portal/config.py` and
-  take the violent tags out of `TILE_TAGS` below it.
+- To hide covers of violent games as well, follow the note on `PICTURE_LABELS` in
+  `collector/portal/config.py`.
 - To look at the pictures themselves, for example with Amazon Rekognition, add a check to
   `PICTURE_CHECKS` in `collector/portal/covers.py`. Covers that are already saved go through it
   too.
@@ -74,7 +80,7 @@ There is one environment, production.
 
 ## Setting it up
 
-You need Node 22 or later, Terraform 1.10 or later and the AWS CLI, all on your own computer.
+You need Node 22.12 or later, Terraform 1.10 or later and the AWS CLI, all on your own computer.
 
 1. Get a free Steam Web API key at <https://steamcommunity.com/dev/apikey>. Any domain name will
    do, such as `localhost`.

@@ -136,7 +136,7 @@ def decide(item, shown, details, tag_names):
     decision = safety.judge(item, details, tag_names)
     if item is None and shown is not None and decision.verdict != safety.DROP:
         earlier = safety.judge(shown, details, tag_names)
-        if earlier.reason == safety.MATURE:
+        if earlier.reason in safety.WARNINGS:
             return earlier
     return decision
 
@@ -369,7 +369,7 @@ def run(storage, now, *, itad_key=None, pause=time.sleep):
         found = details_from_state(appid, details.get(str(appid)), now)
         shown = item or fallback
         decision = decide(item, shown, found, tag_names)
-        if decision.reason == safety.MATURE:
+        if decision.reason in safety.WARNINGS:
             cover_store.refused.add(appid)
         if decision.verdict == safety.DROP:
             return DROPPED
@@ -442,7 +442,7 @@ def publish(storage, name, value, touched, refused=frozenset()):
     touched: the files this job has handled. The other job may be running at the same
     time, so a file it has just saved is left alone, unless it's a day old and still
     not in use.
-    refused: games that turned out to be mature. Their covers go even if the other job's
+    refused: games whose picture may not be shown any more. Their covers go even if the other job's
     list still names them. The website shows a tile when a cover is missing.
     """
     # Read again: you may have hidden a picture while this run was going.

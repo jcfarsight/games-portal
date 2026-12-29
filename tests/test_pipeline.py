@@ -275,6 +275,15 @@ def test_a_mature_game_loses_its_cover_even_if_the_other_list_still_names_it(int
     assert not storage.covers()
 
 
+def test_a_game_newly_marked_mature_without_a_reason_loses_its_cover_everywhere(internet, run, storage):
+    cover = run()["newOnSteam"][0]["cover"]
+    storage.publish("library", {"games": [{"cover": cover, "pictureKey": "steam-10"}]})
+    internet.newest[0]["content_descriptorids"] = [5]
+    game = run(NOW + 6 * HOUR)["newOnSteam"][0]
+    assert (game["cover"], game["tileReason"], game["description"]) == (None, "unclear", "")
+    assert not storage.covers()
+
+
 def test_a_cover_in_the_other_list_is_kept(internet, run, storage):
     cover = run()["newOnSteam"][0]["cover"]
     storage.publish("library", {"games": [{"cover": cover, "pictureKey": "steam-10"}]})

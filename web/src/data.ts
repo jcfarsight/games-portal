@@ -1,7 +1,7 @@
 /** The lists the collector publishes, and the rules for what may be shown from them. */
 
 export type Store = "steam" | "epic" | "gog" | "amazon";
-export type TileReason = "" | "mature" | "unknown" | "hidden" | "error";
+export type TileReason = "" | "mature" | "unclear" | "unknown" | "hidden" | "error";
 
 export interface Rating {
   board: string;

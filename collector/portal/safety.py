@@ -1,7 +1,13 @@
 """Decides whether a game's cover may be shown.
 
+What it looks for is sexual content and nudity. Violence is fine.
+
 The rule for this file: a picture needs proof that it is clean. Anything missing,
-odd or unreadable means a plain tile. Nothing here ever clears a warning.
+odd or unreadable means a plain tile, and nothing clears a sexual warning.
+
+Some warnings don't say what they are about: Steam's "general mature" label, an 18, or
+"mature themes". Those need a reason from somewhere that isn't sexual, such as violence
+or strong language. With no reason given, the game gets a tile.
 """
 
 import re
@@ -15,8 +21,10 @@ TILE = "tile"  # list the game by name only
 DROP = "drop"  # don't list the game at all
 
 # Why a tile is shown. The website turns these into a sentence.
-MATURE = "mature"
-UNKNOWN = "unknown"
+MATURE = "mature"  # sexual content or nudity, or something as serious
+UNCLEAR = "unclear"  # marked mature, and nothing says why
+UNKNOWN = "unknown"  # not checked yet
+WARNINGS = frozenset({MATURE, UNCLEAR})
 
 # Whole words, so that "Sussex" and "sextant" are left alone. Only a letter carries a word
 # on, so "Hentai2" counts. Hyphens and underscores have become spaces by then.
@@ -33,22 +41,34 @@ _ADULT_WORDS = re.compile(
     r"|fetish\w*|lewd\w*|ecchi|yaoi|yuri|waifus?|harems?|boob\w*|busty|breasts?|tits|topless"
     r"|undress\w*|strip(?:per|pers|tease|ping)|strip (?:poker|tease|club)\w*|lingerie|panties|bikinis?"
     r"|seduc\w*|sensual\w*|succub\w*|uncensored|horny|orgasm\w*|masturbat\w*|suggestive|fan ?service"
-    r"|orgy|orgies|brothel\w*|prostitut\w*|adults? (?:only|games?|content|themes?|material)"
-    r"|for adults(?! (?:and|or) (?:kids|children|teens))|mature (?:content|themes?))" + _END
+    r"|rap(?:e|es|ed|ist|ists)|incest\w*|molest\w*|orgy|orgies|brothel\w*|prostitut\w*|adults? (?:only|games?|content|themes?|material)"
+    r"|scantily|skimpy|provocative\w*|risque|revealing (?:cloth\w*|outfits?|costumes?)"
+    r"|intimate (?:scenes?|contact|relations\w*)|intimacy|explicit (?:content|scenes?|images?))" + _END
+)
+# These warn of something without saying what.
+_UNCLEAR_WORDS = re.compile(
+    _START
+    + r"(?:for adults(?! (?:and|or) (?:kids|children|teens))|mature (?:content|themes?|audiences?))" + _END
     + r"|(?<!\d)18 ?(?:\+|plus\b)|\+ ?18(?!\d)"
+)
+# Reasons that aren't sexual, as rating boards and developers word them. Word starts are
+# enough, because the languages end them differently.
+_OTHER_REASONS = re.compile(
+    _START
+    + r"(?:violen|gewalt|blood|blut|gore|gory|horror|terror|fear|frighten|scary|angst|weapon|kill|death"
+    r"|war(?:fare)?(?![^\W\d_])|combat|cruel|torture|strong lang|bad lang|coarse lang|offensive lang"
+    r"|language|profan|swear|langage|lenguaje|linguagem|sprache|drug|drog|alcohol|alkohol|alcool"
+    r"|tobacco|gambl|glucksspiel)|暴力|流血|出血|恐怖"
 )
 # The same idea in scripts that don't put spaces between words.
 _ADULT_CJK = re.compile("エロ|アダルト|ヌード|巨乳|裸|18禁|成人向|成人游|色情|情色|야한|성인용")
 # Rating boards write in several languages.
-_ADULT_RATING = re.compile(r"sex|nud|nackt|erot|porn|desnud|genital|undress|性|セク|裸")
-# The highest ratings of boards that use letters. Those with a number are read as one.
-_ADULT_GRADES = {
-    "esrb": {"m", "ao"},
-    "cero": {"d", "z"},
-    "oflc": {"x", "rc"},
-    "steam_australia": {"x", "rc"},
-    "nzoflc": {"objectionable"},
-}
+_ADULT_RATING = re.compile(r"sex|nud|nackt|erot|porn|desnud|genital|undress|prostit|секс|эрот|обнаж"
+    r"|性|セク|裸|水着|선정|성적|노출")
+# Refused, or adults only in the sexual sense. No reason makes up for these.
+_REFUSED_GRADES = frozenset({"ao", "rc", "x", "x18", "x18+", "objectionable"})
+# The oldest ratings of boards that use letters. Those with a number are read as one.
+_OLDEST_GRADES = {"esrb": {"m"}, "cero": {"d", "z"}}
 
 # Cyrillic and Greek letters that look like Latin ones.
 _LOOKALIKES = str.maketrans("аеорсухіѕјοαε", "aeopcyxisjoae")
@@ -102,31 +122,36 @@ def age(value):
         return None
 
 
-def _rating_is_clean(board, rating):
+def unclear_words(text):
+    return any(_UNCLEAR_WORDS.search(spelling) for spelling in _spellings(text))
+
+
+def _gives_other_reason(text):
+    return bool(_OTHER_REASONS.search(_spellings(text)[0]))
+
+
+def _rating_warning(board, rating):
+    """MATURE, UNCLEAR when it is for the oldest players only, or "" when it is fine."""
     if not isinstance(rating, dict):
-        return False
+        return MATURE
     reasons = str(rating.get("descriptors") or "")
-    if _ADULT_RATING.search(plain(reasons)) or adult_words(reasons):
-        return False
-    if str(rating.get("banned") or "0") not in ("0", "false"):
-        return False
+    if _ADULT_RATING.search(unicodedata.normalize("NFKC", plain(reasons))) or adult_words(reasons):
+        return MATURE
+    grade = plain(rating.get("rating")).strip()
+    if grade in _REFUSED_GRADES or str(rating.get("banned") or "0") not in ("0", "false"):
+        return MATURE
     # Steam works some ratings out itself from a questionnaire, and marks a cartoon
     # tower defence game as 18. Those ages are skipped. Their reasons, checked above,
     # still count.
     if str(rating.get("rating_generated") or "0") == "1":
-        return True
+        return ""
     limit = age(rating.get("required_age") or 0)
-    if limit is None or limit >= config.ADULT_AGE:
-        return False
-    grade = plain(rating.get("rating")).strip()
-    if grade in _ADULT_GRADES.get(board, ()):
-        return False
-    return not any(int(number) >= config.ADULT_AGE for number in re.findall(r"\d+", grade))
-
-
-def _tag_names_are_clean(tags, tag_names):
-    names = [tag_names.get(tag, "") for tag in tags]
-    return not any(adult_words(name) or plain(name).strip() == "mature" for name in names)
+    if limit is None:
+        return MATURE
+    ages = [limit, *map(int, re.findall(r"\d+", grade))]
+    if max(ages) >= config.ADULT_AGE or grade in _OLDEST_GRADES.get(board, ()):
+        return UNCLEAR
+    return ""
 
 
 def judge(item, details, tag_names):
@@ -134,43 +159,50 @@ def judge(item, details, tag_names):
 
     tag_names: {tag number: name}, a second look at tags in case a number changes.
     """
-    labels, tags, names = set(), set(), []
+    labels, tags, names, texts = set(), set(), [], []
     if item is not None:
         labels.update(item.labels)
         tags.update(item.tags)
         names.append(item.name)
+        texts.append(item.description)
     if details is not None:
         labels.update(label for label in details.labels or () if isinstance(label, int))
         names.append(details.name)
+        texts += [details.description, details.notes]
     if labels & config.DROP_LABELS or tags & config.DROP_TAGS or any(map(adult_title, names)):
         return Decision(DROP, MATURE)
 
-    # A label that isn't on the allowed list counts, even one Steam adds later.
-    if labels - config.PICTURE_LABELS:
+    # A label that isn't on either list counts, even one Steam adds later.
+    if labels - config.PICTURE_LABELS - config.UNCLEAR_LABELS or tags & config.TILE_TAGS:
         return Decision(TILE, MATURE)
-    if tags & config.TILE_TAGS or not _tag_names_are_clean(tags, tag_names):
+    tagged = [tag_names.get(tag, "") for tag in tags]
+    if any(map(adult_words, [*names, *texts, *tagged])):
         return Decision(TILE, MATURE)
-
-    texts = list(names)
-    if item is not None:
-        texts.append(item.description)
-    if details is not None:
-        texts += [details.description, details.notes]
-    if any(map(adult_words, texts)):
+    ratings = details.ratings if details is not None else {}
+    warnings = {_rating_warning(board, rating) for board, rating in ratings.items()}
+    if MATURE in warnings:
         return Decision(TILE, MATURE)
 
-    if details is not None:
-        limit = age(details.required_age)
-        if limit is not None and limit >= config.ADULT_AGE:
-            return Decision(TILE, MATURE)
-        if not all(_rating_is_clean(board, rating) for board, rating in details.ratings.items()):
-            return Decision(TILE, MATURE)
-
-    # No warnings. That only counts if everything that could have warned was there.
+    # Nothing sexual. That only counts if everything that could have warned was there.
     if item is None or details is None or details.appid != item.appid:
         return Decision(TILE, UNKNOWN)
-    if not item.tags or not tag_names or age(details.required_age) is None:
+    limit = age(details.required_age)
+    if not item.tags or not tag_names or limit is None:
         return Decision(TILE, UNKNOWN)
     if details.labels is None or not all(type(label) is int for label in details.labels):
         return Decision(TILE, UNKNOWN)
+
+    unclear = (
+        labels & config.UNCLEAR_LABELS
+        or tags & config.UNCLEAR_TAGS
+        or "mature" in {plain(name).strip() for name in tagged}
+        or any(map(unclear_words, [*names, *texts]))
+        or limit >= config.ADULT_AGE
+        or UNCLEAR in warnings
+    )
+    if unclear:
+        reasons = [details.notes, *(rating.get("descriptors") for rating in ratings.values())]
+        violent = config.VIOLENCE in labels or tags & config.VIOLENT_TAGS
+        if not violent and not any(map(_gives_other_reason, reasons)):
+            return Decision(TILE, UNCLEAR)
     return Decision(PICTURE)

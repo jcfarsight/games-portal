@@ -4,7 +4,7 @@ import pytest
 from samples import details, item
 
 from portal import config, safety
-from portal.safety import DROP, MATURE, PICTURE, TILE, UNKNOWN, Decision
+from portal.safety import DROP, MATURE, PICTURE, TILE, UNCLEAR, UNKNOWN, Decision
 
 TAG_NAMES = {597: "Casual", 1664: "Puzzle"}
 
@@ -25,20 +25,92 @@ def test_adult_games_are_never_listed(label):
     )
 
 
+def labelled(*labels, notes=None):
+    return details(content_descriptors={"ids": list(labels), "notes": notes})
+
+
 # 77 stands for a label Steam might add one day.
-@pytest.mark.parametrize("label", [1, 2, 5, 77])
-def test_any_other_mature_label_means_a_tile(label):
-    assert judge(item(content_descriptorids=[label]), details()) == Decision(TILE, MATURE)
-    assert judge(
-        item(), details(content_descriptors={"ids": [label], "notes": None})
-    ) == Decision(TILE, MATURE)
+@pytest.mark.parametrize("label", [1, 77])
+def test_a_sexual_or_unknown_label_means_a_tile(label):
+    for others in ([], [2], [2, 5]):
+        labels = [label, *others]
+        assert judge(item(content_descriptorids=labels), details()) == Decision(TILE, MATURE)
+        assert judge(item(), labelled(*labels, notes="Violence")) == Decision(TILE, MATURE)
 
 
-def test_labels_can_be_loosened_one_at_a_time(monkeypatch):
-    monkeypatch.setattr(config, "PICTURE_LABELS", frozenset({config.VIOLENCE}))
-    assert judge(item(content_descriptorids=[2]), details()).verdict == PICTURE
-    assert judge(item(content_descriptorids=[2, 1]), details()).verdict == TILE
-    assert judge(item(content_descriptorids=[77]), details()).verdict == TILE
+@pytest.mark.parametrize("labels", [[2], [2, 5]])
+def test_violent_games_show_their_pictures(labels):
+    assert judge(item(content_descriptorids=labels), labelled(*labels)) == Decision(PICTURE)
+
+
+@pytest.mark.parametrize("tag", [4345, 5228, 4667])
+def test_violent_tags_are_fine(tag):
+    assert judge(item(tagids=[597, tag]), details()) == Decision(PICTURE)
+
+
+def test_violent_games_can_be_hidden_again(monkeypatch):
+    monkeypatch.setattr(config, "PICTURE_LABELS", frozenset())
+    assert judge(item(content_descriptorids=[2]), details()) == Decision(TILE, MATURE)
+
+
+# Each of these says "mature" without saying what for.
+VAGUE = {
+    "general label": (item(content_descriptorids=[5]), labelled(5)),
+    "general label, store page only": (item(), labelled(5)),
+    "Mature tag": (item(tagids=[597, 5611]), details()),
+    "page age": (item(), details(required_age=18)),
+    "page age as text": (item(), details(required_age="17+")),
+    "vague note": (item(), labelled(notes="This game contains mature themes.")),
+    "18+ note": (item(), labelled(notes="18+")),
+    "vague description": (item(basic_info={"short_description": "A story for adults."}), details()),
+    "R18": (item(), details(ratings={"nzoflc": {"rating": "r18", "required_age": "18"}})),
+    "R18, no age": (item(), details(ratings={"nzoflc": {"rating": "r18"}})),
+    "R18+": (item(), details(ratings={"oflc": {"rating": "R18+", "required_age": ""}})),
+    "ESRB M": (item(), details(ratings={"esrb": {"rating": "m"}})),
+    "PEGI 18": (item(), details(ratings={"pegi": {"rating": "18"}})),
+    "CERO Z": (item(), details(ratings={"cero": {"rating": "z"}})),
+    "age against grade": (item(), details(ratings={"pegi": {"rating": "12", "required_age": "18"}})),
+}
+
+
+def with_reason(found, reason):
+    """The same store page, with one more rating that gives a reason."""
+    ratings = {**found.ratings, "usk": {"rating": "12", "descriptors": reason}}
+    return dataclasses.replace(found, ratings=ratings)
+
+
+@pytest.mark.parametrize("case", VAGUE)
+def test_a_vague_warning_needs_a_reason_that_is_not_sexual(case):
+    found_item, found = VAGUE[case]
+    assert judge(found_item, found) == Decision(TILE, UNCLEAR)
+    for reason in ("Violence", "Strong language", "Gewalt", "Violência Extrema", "暴力", "Drug references"):
+        assert judge(found_item, with_reason(found, reason)) == Decision(PICTURE), reason
+    # Said, but not a reason.
+    for reason in ("Users interact", "Objectionable content", "", None):
+        assert judge(found_item, with_reason(found, reason)) == Decision(TILE, UNCLEAR), reason
+    for reason in ("Violence, sexual themes", "Blood\nNudity", "Erotik und Gewalt", "선정성", "секс"):
+        assert judge(found_item, with_reason(found, reason)) == Decision(TILE, MATURE), reason
+
+
+@pytest.mark.parametrize("case", VAGUE)
+def test_a_violence_label_or_tag_is_a_reason_too(case):
+    found_item, found = VAGUE[case]
+    violent = dataclasses.replace(found_item, labels=found_item.labels | {2})
+    assert judge(violent, found) == Decision(PICTURE)
+    bloody = dataclasses.replace(found_item, tags=(*found_item.tags, 5228))
+    assert judge(bloody, found) == Decision(PICTURE)
+
+
+def test_the_developers_note_can_give_the_reason():
+    found = item(content_descriptorids=[5])
+    assert judge(found, labelled(5, notes="Contains blood and gore.")) == Decision(PICTURE)
+    assert judge(found, labelled(5, notes="Contains violence and partial nudity.")) == Decision(TILE, MATURE)
+    assert judge(found, labelled(5, notes="Some scenes may upset people.")) == Decision(TILE, UNCLEAR)
+
+
+def test_a_description_does_not_count_as_a_reason():
+    found = item(content_descriptorids=[5], basic_info={"short_description": "A war for blood."})
+    assert judge(found, labelled(5)) == Decision(TILE, UNCLEAR)
 
 
 def test_a_hentai_tag_is_never_listed():
@@ -47,15 +119,19 @@ def test_a_hentai_tag_is_never_listed():
 
 # Written out here, so that losing one from the settings is noticed.
 @pytest.mark.parametrize(
-    "tag", [6650, 12095, 40500, 4085, 24904, 5611, 65443, 9551, 31579, 4345, 5228, 4667]
+    "tag", [6650, 12095, 40500, 4085, 24904, 65443, 9551, 31579]
 )
 def test_these_tags_mean_a_tile(tag):
     assert judge(item(tagids=[597, tag]), details()) == Decision(TILE, MATURE)
 
 
-@pytest.mark.parametrize("name", ["NSFW", "Mature", "Sexual Content", "Nudity", "Hentai", "Adult Content"])
+@pytest.mark.parametrize("name", ["NSFW", "Sexual Content", "Nudity", "Hentai", "Adult Content"])
 def test_a_tag_with_an_adult_name_means_a_tile_whatever_its_number(name):
     assert judge(item(tagids=[597, 1]), details(), {597: "Casual", 1: name}) == Decision(TILE, MATURE)
+
+
+def test_a_tag_called_mature_needs_a_reason_whatever_its_number():
+    assert judge(item(tagids=[597, 1]), details(), {597: "Casual", 1: "Mature"}) == Decision(TILE, UNCLEAR)
 
 
 def test_no_picture_when_the_tag_names_are_unknown():
@@ -101,13 +177,8 @@ def test_ordinary_titles_with_unlucky_letters_are_fine(title):
         "Meet the waifus!",
         "Contains fanservice and bikinis",
         "Undress the detectives",
-        "For players 18+",
-        "+18 only",
-        "18 plus",
         "R-18",
         "an adult-only game",
-        "for adults",
-        "Mature content inside",
         "Suggestive themes",
         "topless beach",
         "new lingerie",
@@ -119,6 +190,10 @@ def test_ordinary_titles_with_unlucky_letters_are_fine(title):
         "panties",
         "bondage",
         "horny",
+        "skimpy armour",
+        "scantily clad",
+        "intimate scenes",
+        "rape",
         "yaoi",
         "Fan-service",
         "s\u0435xy",
@@ -155,27 +230,20 @@ def test_a_name_counts_wherever_it_is_found():
         assert judge(item(), details(name=name)) == Decision(TILE, MATURE)
 
 
-def test_an_adults_only_age_means_a_tile():
-    for age in (17, 18, "18", "18+"):
-        assert judge(item(), details(required_age=age)) == Decision(TILE, MATURE)
+def test_a_young_age_is_fine():
     assert judge(item(), details(required_age="12")).verdict == PICTURE
 
 
 @pytest.mark.parametrize(
     "board, rating",
     [
-        ("nzoflc", {"rating": "r18", "required_age": "18"}),
-        ("nzoflc", {"rating": "r18"}),
-        ("oflc", {"rating": "R18+", "required_age": ""}),
         ("oflc", {"rating": "x18+"}),
         ("oflc", {"rating": "rc"}),
-        ("esrb", {"rating": "m"}),
         ("esrb", {"rating": "ao"}),
-        ("pegi", {"rating": "18"}),
-        ("cero", {"rating": "z"}),
-        ("pegi", {"rating": "12", "required_age": "18"}),
         ("pegi", {"rating": "12", "required_age": "seventeen"}),
         ("pegi", {"rating": "12", "banned": "1"}),
+        ("esrb", {"rating": "ao", "descriptors": "Violence"}),
+        ("grac", {"rating": "18", "descriptors": "선정성, 폭력성"}),
         ("esrb", {"rating": "t", "descriptors": "Suggestive Themes"}),
         ("esrb", {"rating": "t", "descriptors": "Partial Nudity"}),
         ("esrb", {"rating": "t", "descriptors": "Partial Undress"}),
@@ -230,10 +298,10 @@ def test_anything_missing_or_odd_never_shows_a_picture(found_item, found_details
 def test_no_combination_with_a_warning_shows_a_picture():
     """Everything else spotless, one warning at a time, on either side."""
     warnings = [
-        (dataclasses.replace(item(), labels=frozenset({n})), details()) for n in (1, 2, 3, 4, 5, 6)
+        (dataclasses.replace(item(), labels=frozenset({n})), details()) for n in (1, 3, 4, 5, 6)
     ]
     warnings += [(dataclasses.replace(item(), tags=(597, tag)), details()) for tag in config.TILE_TAGS]
-    warnings += [(item(), dataclasses.replace(details(), labels=[n])) for n in (1, 2, 3, 4, 5, 6)]
+    warnings += [(item(), dataclasses.replace(details(), labels=[n])) for n in (1, 3, 4, 5, 6)]
     for found_item, found_details in warnings:
         assert judge(found_item, found_details).verdict != PICTURE
 

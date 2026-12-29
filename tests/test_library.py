@@ -57,9 +57,14 @@ def test_the_steam_key_and_id_never_reach_the_website(internet, run, storage):
 
 
 def test_a_mature_owned_game_gets_a_tile(internet, run):
-    internet.owned_items[0]["content_descriptorids"] = [2, 5]
+    internet.owned_items[0]["content_descriptorids"] = [2, 1]
     game = run()["games"][0]
     assert (game["cover"], game["tileReason"]) == (None, "mature")
+
+
+def test_a_violent_owned_game_shows_its_cover(internet, run):
+    internet.owned_items[0]["content_descriptorids"] = [2, 5]
+    assert run()["games"][0]["cover"]
 
 
 def test_a_game_that_left_the_store_is_listed_by_name(internet, run):
@@ -199,7 +204,7 @@ def test_ten_private_games_do_not_stop_the_rest(internet, run, monkeypatch):
 def test_a_warning_the_other_job_found_counts_here_too(internet, run, storage):
     assert run()["games"][0]["cover"]
     notes = storage.read_state("library")
-    found = {**notes["details"]["1"], "checked": NOW + DAY // 2, "required_age": 18}
+    found = {**notes["details"]["1"], "checked": NOW + DAY // 2, "notes": "Contains nudity."}
     storage.write_state("games", {"version": pipeline.STATE_VERSION, "details": {"1": found}})
     game = run(NOW + DAY)["games"][0]
     assert (game["cover"], game["tileReason"]) == (None, "mature")

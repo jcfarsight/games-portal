@@ -143,7 +143,7 @@ def run(storage, now, *, steam_key=None, steam_id=None, pause=time.sleep):
             tags=(),
         )
         decision = pipeline.decide(item, shown, found, tag_names)
-        if decision.reason == safety.MATURE:
+        if decision.reason in safety.WARNINGS:
             cover_store.refused.add(appid)
         if decision.verdict == safety.DROP:
             continue
