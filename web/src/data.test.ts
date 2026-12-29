@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverAddress, storeLink } from "./data";
+import { coverPath, storeLink } from "./data";
 import { DEFAULTS, loadSettings, passesFilters, saveSettings } from "./settings";
 import { game } from "./samples";
 import { guideLinks, timeLeft } from "./words";
@@ -8,7 +8,7 @@ const allowed = { pictures: true, hidden: new Set<string>() };
 
 describe("which pictures may be shown", () => {
   it("shows our own checked copy", () => {
-    expect(coverAddress(game(), allowed)).toBe("/covers/10-0123456789abcdef.jpg");
+    expect(coverPath(game(), allowed)).toBe("/covers/10-0123456789abcdef.jpg");
   });
 
   it.each([
@@ -23,13 +23,13 @@ describe("which pictures may be shown", () => {
     "covers/10-0123456789abcdef.jpg?x",
     "covers/10-0123456789abcdef.jpg\n",
   ])("never shows %j", (cover) => {
-    expect(coverAddress(game({ cover }), allowed)).toBeNull();
+    expect(coverPath(game({ cover }), allowed)).toBeNull();
   });
 
   it("shows nothing that's hidden, switched off, or when the hidden list is unknown", () => {
-    expect(coverAddress(game(), { ...allowed, hidden: new Set(["steam-10"]) })).toBeNull();
-    expect(coverAddress(game(), { ...allowed, hidden: null })).toBeNull();
-    expect(coverAddress(game(), { ...allowed, pictures: false })).toBeNull();
+    expect(coverPath(game(), { ...allowed, hidden: new Set(["steam-10"]) })).toBeNull();
+    expect(coverPath(game(), { ...allowed, hidden: null })).toBeNull();
+    expect(coverPath(game(), { ...allowed, pictures: false })).toBeNull();
   });
 });
 

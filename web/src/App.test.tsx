@@ -1,8 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createHash } from "node:crypto";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, inOrder } from "./App";
+import { remember } from "./aws";
 import { game, gamesList, libraryList, NOW, owned } from "./samples";
+
+vi.mock("../aws.json", () => ({ address: "https://aws.test", default: { address: "https://aws.test" } }));
+
+const AWS = "https://aws.test";
+const COVER = "/covers/10-0123456789abcdef.jpg";
+const basic = (password: string) => `Basic ${btoa(`games:${password}`)}`;
 
 type Answers = Record<string, { status?: number; body?: unknown }>;
 let answers: Answers;
@@ -10,8 +17,20 @@ let sent: { url: string; init: RequestInit }[];
 
 beforeEach(() => {
   localStorage.clear();
+  remember("right");
   window.location.hash = "";
   sent = [];
+  // Every picture counts as being on screen, and its address shows which cover it is.
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private seen: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe = () => this.seen([{ isIntersecting: true }]);
+      disconnect = () => {};
+    },
+  );
+  URL.createObjectURL = (picture) => `blob:${(picture as File).name}`;
+  URL.revokeObjectURL = vi.fn();
   answers = {
     "/data/games.json": { body: gamesList({ giveaways: [game({ ends: NOW + 86400 })] }) },
     "/data/library.json": { body: libraryList({ games: [owned()] }) },
@@ -19,8 +38,16 @@ beforeEach(() => {
     "/api/hide": { body: { hidden: ["steam-10"] } },
     "/api/show": { body: { hidden: [] } },
   };
-  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+  vi.stubGlobal("fetch", async (address: string, init: RequestInit = {}) => {
+    expect(address.startsWith(`${AWS}/`)).toBe(true);
+    const url = address.slice(AWS.length);
     sent.push({ url, init });
+    if ((init.headers as Record<string, string>).authorization !== basic("right")) {
+      return new Response("", { status: 401 });
+    }
+    if (url.startsWith("/covers/") && !(url in answers)) {
+      return { ok: true, status: 200, blob: async () => new File(["x"], url) } as unknown as Response;
+    }
     const { status = 200, body } = answers[url]!;
     return new Response(JSON.stringify(body ?? {}), { status });
   });
@@ -42,7 +69,7 @@ it("shows what's free now, with its picture and end time", async () => {
   expect(screen.getByRole("link", { name: "Paper Trains" }).getAttribute("href")).toBe(
     "https://store.steampowered.com/app/10/",
   );
-  expect(pictures()).toEqual(["/covers/10-0123456789abcdef.jpg"]);
+  await waitFor(() => expect(pictures()).toEqual([`blob:${COVER}`]));
   expect(screen.getByText(/Free until/)).toBeTruthy();
 });
 
@@ -50,7 +77,7 @@ it("shows no pictures at all until the hidden list has arrived", async () => {
   let arrive = (_: Response) => {};
   const normal = globalThis.fetch;
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
-    url === "/api/hidden" ? new Promise<Response>((resolve) => (arrive = resolve)) : normal(url, init),
+    url === `${AWS}/api/hidden` ? new Promise<Response>((resolve) => (arrive = resolve)) : normal(url, init),
   );
   await open();
   expect(screen.getByRole("link", { name: "Paper Trains" })).toBeTruthy();
@@ -158,7 +185,7 @@ it("sends an unsaved choice again even when the browser won't store it", async (
 
 it("catches up with other devices when you come back to the page", async () => {
   await open();
-  expect(pictures()).toHaveLength(1);
+  await waitFor(() => expect(pictures()).toHaveLength(1));
   answers["/api/hidden"] = { body: { hidden: ["steam-10"] } };
   act(() => void document.dispatchEvent(new Event("visibilitychange")));
   await waitFor(() => expect(pictures()).toEqual([]));
@@ -199,8 +226,94 @@ it("can switch every picture off", async () => {
 
 it("swaps a picture that won't load for a tile", async () => {
   await open();
+  await waitFor(() => expect(pictures()).toHaveLength(1));
   fireEvent.error(document.querySelector("img")!);
   expect(pictures()).toEqual([]);
+  expect(document.querySelector(".tile")).toBeTruthy();
+});
+
+it("shows a tile when AWS no longer has the picture", async () => {
+  answers[COVER] = { status: 404 };
+  await open();
+  await waitFor(() => expect(document.querySelector(".tile")).toBeTruthy());
+  expect(pictures()).toEqual([]);
+});
+
+it("doesn't fetch a picture that's hidden or still off screen", async () => {
+  answers["/api/hidden"] = { body: { hidden: ["steam-10"] } };
+  await open();
+  expect(sent.map((one) => one.url)).not.toContain(COVER);
+  cleanup();
+
+  answers["/api/hidden"] = { body: { hidden: [] } };
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe = () => {};
+      disconnect = () => {};
+    },
+  );
+  await open();
+  expect(sent.map((one) => one.url)).not.toContain(COVER);
+  expect(screen.getByRole("button", { name: "Hide the picture for Paper Trains" })).toBeTruthy();
+});
+
+it("lets go of a picture's copy once it's hidden", async () => {
+  await open();
+  await waitFor(() => expect(pictures()).toHaveLength(1));
+  fireEvent.click(screen.getByRole("button", { name: "Hide the picture for Paper Trains" }));
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith(`blob:${COVER}`);
+});
+
+describe("the login", () => {
+  const signIn = (password: string) => {
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  };
+
+  it("asks for nothing until there's a password", async () => {
+    remember(null);
+    await open();
+    expect(screen.getByLabelText("Password")).toBeTruthy();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it("refuses the wrong password and remembers the right one", async () => {
+    remember(null);
+    await open();
+    for (const wrong of ["wrong", "wröng ✓"]) {
+      signIn(wrong);
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/isn’t right/));
+    }
+    expect(localStorage.getItem("games-portal-login")).toBeNull();
+    signIn(" right ");
+    await waitFor(() => expect(screen.getByRole("link", { name: "Paper Trains" })).toBeTruthy());
+    expect(localStorage.getItem("games-portal-login")).toBe("right");
+  });
+
+  it("says so when AWS can't be reached, and keeps nothing", async () => {
+    remember(null);
+    await open();
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
+    signIn("right");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/couldn’t be reached/));
+    expect(localStorage.getItem("games-portal-login")).toBeNull();
+  });
+
+  it("comes back when the password has been changed", async () => {
+    remember("old");
+    await open();
+    await waitFor(() => expect(screen.getByLabelText("Password")).toBeTruthy());
+    expect(localStorage.getItem("games-portal-login")).toBeNull();
+  });
+
+  it("comes back after signing out", async () => {
+    await open("settings");
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(screen.getByLabelText("Password")).toBeTruthy();
+    expect(localStorage.getItem("games-portal-login")).toBeNull();
+  });
 });
 
 it("explains a plain tile", async () => {

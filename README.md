@@ -1,6 +1,7 @@
 # Games portal
 
-A private website for one person. It shows:
+A website for one person, at <https://jcfarsight.github.io/games-portal/>. The page and this
+code are public, but everything in it is behind a password. It shows:
 
 - **Free now:** games that can be claimed for free on Steam, Epic and GOG
 - **New on Steam:** free games released in the last 30 days, newest first, up to 600
@@ -12,7 +13,7 @@ guides.
 ## How pictures are kept safe
 
 The only pictures on the site are store covers, saved to our own storage after these
-checks. The browser is told to refuse pictures from anywhere else.
+checks. The browser is told to refuse pictures from any other site.
 
 | What Steam says about the game | What the site does |
 | --- | --- |
@@ -64,24 +65,45 @@ To change it:
 ## How it fits together
 
 ```
-schedule -> collector (Lambda) -> S3 -> CloudFront (login) -> website
-                                         |
-                             Hide this -> api (Lambda)
+page (GitHub Pages) -> CloudFront (login) -> S3 <- collector (Lambda) <- schedule
+                                          -> api (Lambda), for Hide this
 ```
 
 | Folder | What's in it |
 | --- | --- |
 | `collector/` | Python that collects and checks games. Runs every 6 hours, and nightly for achievements. |
 | `api/` | Python behind the Hide this button |
-| `web/` | The website, in React and TypeScript |
+| `web/` | The page, in React and TypeScript. GitHub publishes it after every push to `main`, once the tests pass. |
 | `infra/` | The AWS set-up, in Terraform |
 | `scripts/` | Set-up and release |
 
 There is one environment, production.
 
+## What's public and what isn't
+
+- **Public:** this repository, the empty page, and the AWS address it talks to.
+- **Behind the password:** the game lists, your Steam library, the covers and the list of
+  pictures you've hidden. CloudFront checks the password before anything in AWS answers.
+- **Only on your computer or in AWS:** the Steam key and ID, the AWS account number, and a hash of
+  the password.
+
+The password is random and 25 characters long, so guessing it isn't practical. The page keeps it
+in the browser until you sign out in Settings. Browsers share that storage between all pages on
+`jcfarsight.github.io`, so any script running on another of your pages there could read it. Only
+put scripts you trust on those.
+
 ## Setting it up
 
-You need Node 22.12 or later, Terraform 1.10 or later and the AWS CLI, all on your own computer.
+You need Git, Node 22.12 or later, Terraform 1.10 or later and the AWS CLI, all on your own
+computer.
+
+On GitHub, once:
+
+1. Make the repository public, under **Settings > General > Danger Zone**. GitHub's free plan only
+   publishes pages from public repositories.
+2. Under **Settings > Pages**, set **Source** to **GitHub Actions**.
+
+Then on your computer, from the `main` branch:
 
 1. Get a free Steam Web API key at <https://steamcommunity.com/dev/apikey>. Any domain name will
    do, such as `localhost`.
@@ -96,7 +118,7 @@ You need Node 22.12 or later, Terraform 1.10 or later and the AWS CLI, all on yo
    ```
 
 5. Run the set-up. It asks which account to use, stores the keys in AWS, and shows the site's
-   password once.
+   password once. Save it in your password manager.
 
    ```powershell
    node scripts/setup.mjs
@@ -108,10 +130,20 @@ You need Node 22.12 or later, Terraform 1.10 or later and the AWS CLI, all on yo
    node scripts/release.mjs
    ```
 
-The first release also makes `infra/.terraform.lock.hcl`. Commit it, so later releases use the
-same versions.
+7. The first release writes the AWS address to `web/aws.json`, and Terraform's versions to
+   `infra/.terraform.lock.hcl`. Commit both and push:
 
-To release a change later, repeat steps 4 and 6. To change the password, run
+   ```powershell
+   git add web/aws.json infra/.terraform.lock.hcl
+   git commit -m "Connect the page to AWS"
+   git push
+   ```
+
+GitHub tests that push and publishes the page a few minutes later. The **Actions** tab shows how
+it's going, and **Run workflow** there tries again.
+
+To release a change later, merge it, and GitHub publishes the page. If `collector/`, `api/` or
+`infra/` changed too, repeat steps 4 and 6. To change the password, run
 `node scripts/setup.mjs --new-login` and then release.
 
 Steam's lists work without the key. Only the achievements page needs it.
@@ -136,7 +168,7 @@ it. They aren't in GitHub. Running the set-up there works too, but it makes a ne
 python -m pip install -r requirements-dev.txt
 python -m pytest
 cd web; npm ci; npm test; cd ..
-node --test scripts/login.test.mjs
+node --test scripts/login.test.mjs scripts/check.test.mjs
 cd infra; terraform init -backend=false; terraform test
 ```
 

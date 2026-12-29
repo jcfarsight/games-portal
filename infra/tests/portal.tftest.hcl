@@ -32,7 +32,7 @@ variables {
   login_hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
 
-run "the_whole_site_is_behind_the_login" {
+run "everything_in_aws_is_behind_the_login" {
   assert {
     condition = alltrue([
       for behaviour in concat(
@@ -80,21 +80,14 @@ run "nothing_is_public" {
   }
 }
 
-run "pictures_can_only_come_from_this_site" {
+run "only_the_page_may_read_the_answers" {
   assert {
-    condition = alltrue([
-      for rule in ["default-src 'none'", "img-src 'self'", "script-src 'self'"] :
-      contains(
-        split("; ", aws_cloudfront_response_headers_policy.site.security_headers_config[0].content_security_policy[0].content_security_policy),
-        rule,
-      )
-    ])
-    error_message = "The browser must refuse pictures and code from anywhere else."
-  }
-
-  assert {
-    condition     = aws_cloudfront_response_headers_policy.site.security_headers_config[0].content_security_policy[0].override
-    error_message = "Nothing may replace the policy."
+    condition = (
+      one(aws_cloudfront_response_headers_policy.site.cors_config[0].access_control_allow_origins[0].items) == "https://jcfarsight.github.io" &&
+      aws_cloudfront_response_headers_policy.site.cors_config[0].origin_override &&
+      strcontains(aws_cloudfront_function.login.code, "'https://jcfarsight.github.io'")
+    )
+    error_message = "Browsers must keep the answers from every other website."
   }
 
   assert {
@@ -103,20 +96,21 @@ run "pictures_can_only_come_from_this_site" {
         [for one in aws_cloudfront_distribution.site.default_cache_behavior : one],
         [for one in aws_cloudfront_distribution.site.ordered_cache_behavior : one],
       ) :
-      behaviour.response_headers_policy_id == aws_cloudfront_response_headers_policy.site.id
+      behaviour.response_headers_policy_id == aws_cloudfront_response_headers_policy.site.id &&
+      contains(behaviour.allowed_methods, "OPTIONS")
     ])
-    error_message = "Every path must send the policy."
+    error_message = "Every path must send the policy, and let the browser ask first."
   }
 }
 
 run "a_hidden_picture_is_not_kept_at_the_edge" {
   assert {
     condition = alltrue([
-      for path in ["/data/*", "/covers/*", "/api/*"] :
-      length([
-        for one in aws_cloudfront_distribution.site.ordered_cache_behavior : one
-        if one.path_pattern == path && one.cache_policy_id == local.caching_disabled
-      ]) == 1
+      for behaviour in concat(
+        [for one in aws_cloudfront_distribution.site.default_cache_behavior : one],
+        [for one in aws_cloudfront_distribution.site.ordered_cache_behavior : one],
+      ) :
+      behaviour.cache_policy_id == local.caching_disabled
     ])
     error_message = "Lists, covers and the API must not be cached."
   }

@@ -1,5 +1,6 @@
 import { createHash, randomInt } from "node:crypto";
 
+/** The page sends this name too, from web/src/aws.ts. */
 export const USER = "games";
 
 // No characters that are easy to mix up, such as 0 and O.

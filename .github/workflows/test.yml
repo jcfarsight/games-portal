@@ -1,8 +1,10 @@
-name: Tests
+name: Test and publish
 
-# Only tests. Releases are run by hand with scripts/release.mjs, so nothing here has
-# access to AWS.
-on: push
+# Tests every push, and puts the page on GitHub Pages from main. AWS is updated by hand with
+# scripts/release.mjs, so nothing here has access to it.
+on:
+  push:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,6 +27,8 @@ jobs:
 
   website:
     runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.address.outputs.ready }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -41,7 +45,15 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
-      - run: node --test scripts/login.test.mjs
+      - run: node --test scripts/login.test.mjs scripts/check.test.mjs
+      # Until the first release there's no AWS address, so there's nothing to publish.
+      - id: address
+        if: github.ref == 'refs/heads/main'
+        run: echo "ready=$(jq '.address != ""' web/aws.json)" >> "$GITHUB_OUTPUT"
+      - if: steps.address.outputs.ready == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: web/dist
 
   aws:
     runs-on: ubuntu-latest
@@ -60,3 +72,19 @@ jobs:
       - run: terraform init -backend=false -input=false
       - run: terraform validate
       - run: terraform test
+
+  publish:
+    needs: [collector, website, aws]
+    if: needs.website.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.page.outputs.page_url }}
+    concurrency: publish
+    steps:
+      - id: page
+        uses: actions/deploy-pages@v4

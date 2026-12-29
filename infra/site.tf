@@ -3,25 +3,11 @@ locals {
   api_origin = "api"
 
   # Amazon's ready-made policies. Their ids are the same in every account.
-  caching_optimized      = "658327ea-f89d-4fab-a63d-7e88639e58f6"
   caching_disabled       = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
   all_viewer_except_host = "b689b0a8-53d0-40ab-baf2-68738e2966ac"
 
-  # The browser may load pictures, code and data from this site and nowhere else.
-  content_security_policy = join("; ", [
-    "default-src 'none'",
-    "script-src 'self'",
-    "style-src 'self'",
-    "img-src 'self'",
-    "connect-src 'self'",
-    "base-uri 'none'",
-    "form-action 'none'",
-    "frame-ancestors 'none'",
-  ])
-
-  # data/ and covers/ are never cached at the edge, so a hidden or removed picture is
-  # gone from there straight away.
-  uncached_paths = ["/data/*", "/covers/*"]
+  # The page itself is on GitHub Pages. Only pages from there may read what's here.
+  page_origin = "https://jcfarsight.github.io"
 }
 
 resource "aws_cloudfront_origin_access_control" "web" {
@@ -42,15 +28,35 @@ resource "aws_cloudfront_function" "login" {
   name    = "games-portal-login"
   runtime = "cloudfront-js-2.0"
   publish = true
-  code    = templatefile("${path.module}/login.js", { login_hash = var.login_hash })
+
+  code = templatefile("${path.module}/login.js", {
+    login_hash  = var.login_hash
+    page_origin = local.page_origin
+  })
 }
 
 resource "aws_cloudfront_response_headers_policy" "site" {
   name = "games-portal"
 
+  cors_config {
+    access_control_allow_credentials = false
+    access_control_max_age_sec       = 7200
+    origin_override                  = true
+
+    access_control_allow_origins {
+      items = [local.page_origin]
+    }
+    access_control_allow_methods {
+      items = ["GET", "POST"]
+    }
+    access_control_allow_headers {
+      items = ["authorization", "content-type", "x-amz-content-sha256"]
+    }
+  }
+
   security_headers_config {
     content_security_policy {
-      content_security_policy = local.content_security_policy
+      content_security_policy = "default-src 'none'; frame-ancestors 'none'"
       override                = true
     }
     content_type_options {
@@ -80,12 +86,11 @@ resource "aws_cloudfront_response_headers_policy" "site" {
 }
 
 resource "aws_cloudfront_distribution" "site" {
-  comment             = "games-portal"
-  enabled             = true
-  is_ipv6_enabled     = true
-  http_version        = "http2and3"
-  default_root_object = "index.html"
-  price_class         = "PriceClass_All" # the only one that includes New Zealand and Australia
+  comment         = "games-portal"
+  enabled         = true
+  is_ipv6_enabled = true
+  http_version    = "http2and3"
+  price_class     = "PriceClass_All" # the only one that includes New Zealand and Australia
 
   origin {
     origin_id                = local.s3_origin
@@ -106,37 +111,20 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
+  # The lists and covers. Nothing is cached at the edge, so a hidden or removed picture is
+  # gone from there straight away.
   default_cache_behavior {
     target_origin_id           = local.s3_origin
-    allowed_methods            = ["GET", "HEAD"]
+    allowed_methods            = ["GET", "HEAD", "OPTIONS"]
     cached_methods             = ["GET", "HEAD"]
-    viewer_protocol_policy     = "redirect-to-https"
+    viewer_protocol_policy     = "https-only"
     compress                   = true
-    cache_policy_id            = local.caching_optimized
+    cache_policy_id            = local.caching_disabled
     response_headers_policy_id = aws_cloudfront_response_headers_policy.site.id
 
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.login.arn
-    }
-  }
-
-  dynamic "ordered_cache_behavior" {
-    for_each = local.uncached_paths
-    content {
-      path_pattern               = ordered_cache_behavior.value
-      target_origin_id           = local.s3_origin
-      allowed_methods            = ["GET", "HEAD"]
-      cached_methods             = ["GET", "HEAD"]
-      viewer_protocol_policy     = "redirect-to-https"
-      compress                   = true
-      cache_policy_id            = local.caching_disabled
-      response_headers_policy_id = aws_cloudfront_response_headers_policy.site.id
-
-      function_association {
-        event_type   = "viewer-request"
-        function_arn = aws_cloudfront_function.login.arn
-      }
     }
   }
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { remember, useSignedIn } from "./aws";
 import { GameCard, OwnedCard } from "./Card";
 import {
   getGames,
@@ -8,6 +9,7 @@ import {
   type LibraryList,
   type OwnedGame,
 } from "./data";
+import { Login } from "./Login";
 import { PicturesContext, usePictures } from "./pictures";
 import {
   loadSettings,
@@ -60,6 +62,10 @@ const pageFromAddress = (): Page => {
 };
 
 export function App() {
+  return useSignedIn() ? <Portal /> : <Login />;
+}
+
+function Portal() {
   const [page, setPage] = useState<Page>(pageFromAddress);
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const visit = useVisit();
@@ -354,8 +360,8 @@ function SettingsPage({
       <Check label="Show pictures on this device" on={settings.pictures} set={(on) => change({ pictures: on })} />
       <p>
         A cover only appears when Steam’s labels, tags, ratings and text for the game show no sign of sexual content or
-        nudity. Violent games show theirs. A game marked mature without a reason gets a plain tile with its name, and so does one that couldn’t
-        be checked. Nobody looks at the pictures themselves, so a game with the wrong labels can still show one.
+        nudity. Violent games show theirs. A game marked mature without a reason gets a plain tile with its name, and so
+        does one that couldn’t be checked. Nobody looks at the pictures themselves, so a game with the wrong labels can still show one.
       </p>
       <h2>Pictures you’ve hidden</h2>
       {hidden === null && <p>This list couldn’t be read.</p>}
@@ -370,6 +376,11 @@ function SettingsPage({
           </li>
         ))}
       </ul>
+      <h2>Login</h2>
+      <p>This device remembers the password until you sign out.</p>
+      <button type="button" onClick={() => remember(null)}>
+        Sign out
+      </button>
     </div>
   );
 }
