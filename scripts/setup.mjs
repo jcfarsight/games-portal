@@ -7,7 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { REGION, ROOT, read, run, signedInAccount, stop } from "./commands.mjs";
-import { loginHash, makePassword, USER } from "./login.mjs";
+import { loginHash, makePassword } from "./login.mjs";
 
 const questions = createInterface({ input: process.stdin, output: process.stdout });
 const ask = async (question) => (await questions.question(question)).trim();
@@ -73,9 +73,8 @@ if (hasLogin && !process.argv.includes("--new-login")) {
   const password = makePassword();
   writeFileSync(settings, `account_id = "${account}"\nlogin_hash = "${loginHash(password)}"\n`);
   console.log(`
-Your login for the site. Save it in your password manager now, because it's shown only once.
+Your password for the site. Save it in your password manager now, because it's shown only once.
 
-  User name: ${USER}
   Password:  ${password}`);
 }
 console.log("\nNext: node scripts/release.mjs");

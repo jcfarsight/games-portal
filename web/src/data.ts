@@ -1,5 +1,7 @@
 /** The lists the collector publishes, and the rules for what may be shown from them. */
 
+import { askAws } from "./aws";
+
 export type Store = "steam" | "epic" | "gog" | "amazon";
 export type TileReason = "" | "mature" | "unclear" | "unknown" | "hidden" | "error";
 
@@ -70,8 +72,8 @@ export interface LibraryList {
 /** Only our own checked copies, named after the game and their contents. */
 const COVER = /^covers\/[1-9]\d{0,9}-[0-9a-f]{16}\.(jpg|png|webp)$/;
 
-/** The address of a game's cover, or null when a plain tile has to be shown. */
-export function coverAddress(
+/** Where a game's cover is in AWS, or null when a plain tile has to be shown. */
+export function coverPath(
   game: Pick<Game, "cover" | "pictureKey">,
   allowed: { pictures: boolean; hidden: ReadonlySet<string> | null },
 ): string | null {
@@ -103,7 +105,7 @@ export function storeLink(address: string): string | null {
 }
 
 async function getList<T extends { version: number }>(name: string): Promise<T | null> {
-  const answer = await fetch(`/data/${name}.json`, { cache: "no-store" });
+  const answer = await askAws(`/data/${name}.json`, { cache: "no-store" });
   // The list isn't there until the collector has run for the first time.
   if (answer.status === 404) return null;
   if (!answer.ok) throw new Error(`the ${name} list answered ${answer.status}`);
@@ -114,3 +116,9 @@ async function getList<T extends { version: number }>(name: string): Promise<T |
 
 export const getGames = () => getList<GamesList>("games");
 export const getLibrary = () => getList<LibraryList>("library");
+
+export async function getCover(path: string, signal: AbortSignal): Promise<Blob> {
+  const answer = await askAws(path, { signal });
+  if (!answer.ok) throw new Error(`the cover answered ${answer.status}`);
+  return answer.blob();
+}

@@ -7,13 +7,7 @@ export const REGION = "ap-southeast-2";
 const env = { ...process.env, AWS_REGION: REGION, AWS_DEFAULT_REGION: REGION, AWS_PAGER: "" };
 
 function start(command, args, options) {
-  // On Windows npm is a script and not a program, so it needs a shell. The words
-  // passed to it are all fixed, never typed in.
-  const shell = process.platform === "win32" && command === "npm";
-  const settings = { cwd: ROOT, env, shell, ...options };
-  const result = shell
-    ? spawnSync([command, ...args].join(" "), settings)
-    : spawnSync(command, args, settings);
+  const result = spawnSync(command, args, { cwd: ROOT, env, ...options });
   if (result.error?.code === "ENOENT") stop(`${command} isn't installed, or this window can't find it.`);
   if (result.error) stop(`${command} couldn't start: ${result.error.message}`);
   return result;

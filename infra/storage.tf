@@ -1,4 +1,4 @@
-# web holds what the website may read. state holds the collector's notes and the list
+# web holds the lists and covers that the page may read. state holds the collector's notes and the list
 # of hidden pictures. Neither is public.
 
 resource "aws_s3_bucket" "web" {

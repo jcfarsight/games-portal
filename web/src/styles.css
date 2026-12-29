@@ -143,6 +143,7 @@ nav a[aria-current] {
 .picture {
   position: relative;
   aspect-ratio: 460 / 215;
+  background: var(--panel);
 }
 
 .picture img {
@@ -181,7 +182,8 @@ nav a[aria-current] {
 
 button,
 select,
-input[type="search"] {
+input[type="search"],
+input[type="password"] {
   padding: 0.4rem 0.8rem;
   font: inherit;
   color: inherit;
@@ -296,4 +298,19 @@ progress {
   gap: 1rem;
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--line);
+}
+
+.login {
+  max-width: 22rem;
+  margin: 15vh auto 0;
+}
+
+.login label {
+  display: block;
+}
+
+.login input[type="password"] {
+  display: block;
+  width: 100%;
+  margin: 0.4rem 0 1rem;
 }

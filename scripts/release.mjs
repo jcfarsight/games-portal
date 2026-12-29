@@ -1,50 +1,41 @@
-// Builds the site and puts it live. Terraform shows what it will change in AWS and
-// waits for you to type yes.
+// Updates AWS, and tells the page where to find it. Terraform shows what it will change
+// and waits for you to type yes. GitHub publishes the page itself after each push to main.
 
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import { troubleReaching } from "./check.mjs";
 import { ROOT, read, run, signedInAccount, stop } from "./commands.mjs";
 
 const infra = join(ROOT, "infra");
-const web = join(ROOT, "web");
 for (const file of ["backend.hcl", "settings.auto.tfvars"]) {
   if (!existsSync(join(infra, file))) stop("Run `node scripts/setup.mjs` first.");
 }
 signedInAccount();
 
-console.log("\n1 of 4: building the website");
-run("npm", ["ci", "--no-fund", "--no-audit"], { cwd: web });
-run("npm", ["run", "build"], { cwd: web });
-
-console.log("\n2 of 4: updating AWS");
+console.log("\n1 of 3: updating AWS");
 run("terraform", ["init", "-input=false", "-backend-config=backend.hcl"], { cwd: infra });
 run("terraform", ["apply"], { cwd: infra });
-const answer = read("terraform", [`-chdir=${infra}`, "output", "-json"]);
-if (!answer.ok) stop("Terraform finished, but its answers couldn't be read.");
-const { address, web_bucket: bucket, collector } = JSON.parse(answer.out);
+const output = read("terraform", [`-chdir=${infra}`, "output", "-json"]);
+if (!output.ok) stop("Terraform finished, but its answers couldn't be read.");
+const { address, collector } = JSON.parse(output.out);
 
-console.log("\n3 of 4: uploading the website");
-const dist = join(web, "dist");
-const target = `s3://${bucket.value}`;
-// The type is given by hand, because Windows can call a .js file plain text, and the
-// browser would then refuse to run it. index.html goes last, once its code is there.
-const TYPES = { js: "text/javascript", css: "text/css", svg: "image/svg+xml", html: "text/html; charset=utf-8" };
-const files = readdirSync(dist, { recursive: true, withFileTypes: true })
-  .filter((file) => file.isFile())
-  .map((file) => join(file.parentPath, file.name))
-  .sort((a, b) => a.endsWith("index.html") - b.endsWith("index.html"));
-for (const file of files) {
-  const name = relative(dist, file).replaceAll("\\", "/");
-  const type = TYPES[name.split(".").at(-1)];
-  if (!type) stop(`${name} is a kind of file this script doesn't know. Add it to TYPES.`);
-  const caching = name.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache";
-  run("aws", ["s3", "cp", file, `${target}/${name}`, "--content-type", type, "--cache-control", caching, "--only-show-errors"]);
+console.log("\n2 of 3: checking the address");
+let trouble;
+for (let tries = 0; tries < 6; tries += 1) {
+  if (tries > 0) await wait(10_000);
+  trouble = await troubleReaching(address.value);
+  if (!trouble) break;
 }
-// Now the old code can go. data/ and covers/ belong to the collector, so they stay.
-run("aws", ["s3", "sync", dist, target, "--delete", "--size-only", "--exclude", "data/*", "--exclude", "covers/*"]);
+if (trouble) stop(`${address.value} has a problem: ${trouble}\nThe page wouldn't work, so nothing after this was done. It's safe to run this again.`);
+console.log(`${address.value} asks for the password, as it should.`);
+const note = join(ROOT, "web", "aws.json");
+if (JSON.parse(readFileSync(note, "utf8")).address !== address.value) {
+  writeFileSync(note, `{ "address": "${address.value}" }\n`);
+}
 
-console.log("\n4 of 4: collecting the games");
+console.log("\n3 of 3: collecting the games");
 const folder = mkdtempSync(join(tmpdir(), "games-portal-"));
 for (const job of ["games", "library"]) {
   const payload = join(folder, `${job}.json`);
@@ -57,6 +48,19 @@ for (const job of ["games", "library"]) {
 rmSync(folder, { recursive: true });
 
 console.log(`
-Live at ${address.value}
-The lists fill in over the next few minutes. Pictures arrive a little at a time, over the
-first day for free games and the first few nights for your own.`);
+AWS is up to date. The lists fill in over the next few minutes. Pictures arrive a little at a
+time, over the first day for free games and the first few nights for your own.`);
+
+const FILES = ["web/aws.json", "infra/.terraform.lock.hcl"];
+const changed = read("git", ["status", "--porcelain", "--", ...FILES]);
+if (!changed.ok || changed.out) {
+  console.log(`
+Now tell the page where AWS is. The first two lines keep your own email address out of the
+public history.
+
+  git config user.name jcfarsight
+  git config user.email jcfarsight@users.noreply.github.com
+  git add ${FILES.join(" ")}
+  git commit -m "Connect the page to AWS"
+  git push`);
+}
