@@ -1,0 +1,47 @@
+import type { Store, TileReason } from "./data";
+
+export const STORES: Record<Store, string> = {
+  steam: "Steam",
+  epic: "Epic",
+  gog: "GOG",
+  amazon: "Amazon",
+};
+
+export const TILE_WORDS: Record<Exclude<TileReason, "">, string> = {
+  mature: "Mature content, so no picture",
+  unknown: "Not checked, so no picture",
+  hidden: "You hid this picture",
+  error: "The picture couldn't be checked",
+};
+
+const day = new Intl.DateTimeFormat("en-NZ", { weekday: "short", day: "numeric", month: "short" });
+const time = new Intl.DateTimeFormat("en-NZ", { hour: "numeric", minute: "2-digit" });
+
+export const formatDay = (seconds: number) => day.format(seconds * 1000);
+export const formatMoment = (seconds: number) =>
+  `${day.format(seconds * 1000)}, ${time.format(seconds * 1000)}`;
+
+export function timeLeft(ends: number, now: number): string {
+  const hours = Math.floor((ends - now) / 3600);
+  if (hours < 1) return "less than an hour left";
+  if (hours < 48) return `${hours} ${hours === 1 ? "hour" : "hours"} left`;
+  return `${Math.floor(hours / 24)} days left`;
+}
+
+/** Search pages, because these sites don't let other sites copy their guides. */
+export function guideLinks(title: string): { name: string; url: string }[] {
+  const words = encodeURIComponent(title);
+  return [
+    { name: "IMDb", url: `https://www.imdb.com/find/?q=${words}&s=tt&ttype=vg` },
+    { name: "Common Sense Media", url: `https://www.commonsensemedia.org/search/${words}` },
+    { name: "ESRB", url: `https://www.esrb.org/search/?searchKeyword=${words}` },
+    { name: "NZ Classification Office", url: "https://www.classificationoffice.govt.nz/find-a-rating" },
+  ];
+}
+
+/** The same game always gets the same colour. */
+export function tileHue(title: string): number {
+  let sum = 7;
+  for (const character of title) sum = (sum * 31 + (character.codePointAt(0) ?? 0)) % 360;
+  return sum;
+}
