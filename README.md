@@ -28,7 +28,7 @@ checks. The browser is told to refuse pictures from anywhere else.
 **Mature with no reason given:** Steam's "general mature content" label, an 18 rating and words
 like "mature themes" don't say whether they mean violence or sex. The cover only shows when
 something does say, and it isn't sexual: Steam's violence label or tags, the developer's note, or
-the reasons from a ratings board.
+the reasons from a board that rated the game 15 or over. "No violence" doesn't count as a reason.
 
 A tile shows the name, ratings and links, without the description.
 
@@ -54,8 +54,9 @@ What this can't do:
 
 To change it:
 
-- To hide covers of violent games as well, follow the note on `PICTURE_LABELS` in
-  `collector/portal/config.py`.
+- To hide covers of violent games as well, and of everything marked mature or rated 17 and over,
+  set `SHOW_VIOLENT` to `False` in `collector/portal/config.py`.
+- To add a word that should count as sexual, put it in `collector/portal/words.py`.
 - To look at the pictures themselves, for example with Amazon Rekognition, add a check to
   `PICTURE_CHECKS` in `collector/portal/covers.py`. Covers that are already saved go through it
   too.

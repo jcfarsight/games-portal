@@ -45,18 +45,11 @@ GENERAL_MATURE = 5
 DROP_LABELS = frozenset({ADULT_ONLY, FREQUENT_NUDITY})
 DROP_TAGS = frozenset({9130})  # Hentai
 
-# Mature labels that are fine on their own. Violent games may show their covers.
-# To hide those too, empty this and add 4345 (Gore), 5228 (Blood) and 4667 (Violent)
-# to TILE_TAGS.
-PICTURE_LABELS = frozenset({VIOLENCE})
-
-# "General mature content" doesn't say what is mature about a game, so it needs a stated
-# reason, such as violence. The Mature tag is the same. See safety.py.
-UNCLEAR_LABELS = frozenset({GENERAL_MATURE})
-UNCLEAR_TAGS = frozenset({5611})  # Mature
-
-# People's own tags count as a stated reason too.
+# Whether violent games may show their covers. False hides those, and every game marked
+# mature or rated 17 and over.
+SHOW_VIOLENT = True
 VIOLENT_TAGS = frozenset({4345, 5228, 4667})  # Gore, Blood, Violent
+MATURE_TAG = 5611
 
 # Games with these tags are listed by name, with a plain tile and no picture.
 TILE_TAGS = frozenset(
@@ -71,8 +64,10 @@ TILE_TAGS = frozenset(
         31579,  # Otome
     }
 )
-# From this age, a rating needs a stated reason.
+# From this age, a rating needs a stated reason. The reason can come from another board, if
+# that board's own rating is at least REASON_AGE.
 ADULT_AGE = 17
+REASON_AGE = 15
 
 SINGLE_PLAYER = 2
 ACHIEVEMENTS = 22

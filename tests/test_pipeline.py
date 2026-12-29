@@ -262,6 +262,12 @@ def test_mature_games_stay_out_when_the_label_lookup_fails(internet, run):
     ]
 
 
+def test_an_earlier_warning_is_remembered_when_the_label_lookup_fails(internet, run):
+    internet.newest = [raw_item(10, content_descriptorids=[5])]
+    internet.down = {"GetItems"}
+    assert run()["newOnSteam"][0]["tileReason"] == "unclear"
+
+
 def test_a_description_needs_the_same_proof_as_a_picture(internet, run):
     internet.down = {"appdetails"}
     assert run()["newOnSteam"][0]["description"] == ""

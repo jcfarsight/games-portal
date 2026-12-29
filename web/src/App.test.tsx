@@ -208,7 +208,7 @@ it("explains a plain tile", async () => {
     body: gamesList({ giveaways: [game({ cover: null, tileReason: "mature", ends: NOW + 86400 })] }),
   };
   await open();
-  expect(screen.getByText("Adult content, so no picture")).toBeTruthy();
+  expect(screen.getByText("Mature content, so no picture")).toBeTruthy();
 });
 
 it("drops an offer the moment it ends, even from an old list", async () => {

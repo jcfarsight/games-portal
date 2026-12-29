@@ -2,7 +2,7 @@
 
 import time
 
-from . import config, covers, matching, ratings, safety, steam, stores, web
+from . import config, covers, matching, ratings, safety, steam, stores, web, words
 
 LABELS = {
     "steam_new": "New on Steam",
@@ -341,7 +341,7 @@ def run(storage, now, *, itad_key=None, pause=time.sleep):
     offers = [
         offer
         for offer in offers
-        if not _is_over(offer, now) and not offer["adult"] and not safety.adult_title(offer["title"])
+        if not _is_over(offer, now) and not offer["adult"] and not words.is_adult_title(offer["title"])
     ]
 
     matches = _match_offers(offers, saved.get("matches") or {}, now)

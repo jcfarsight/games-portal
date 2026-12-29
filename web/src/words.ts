@@ -8,7 +8,7 @@ export const STORES: Record<Store, string> = {
 };
 
 export const TILE_WORDS: Record<Exclude<TileReason, "">, string> = {
-  mature: "Adult content, so no picture",
+  mature: "Mature content, so no picture",
   unclear: "Marked mature without a reason, so no picture",
   unknown: "Not checked, so no picture",
   hidden: "You hid this picture",

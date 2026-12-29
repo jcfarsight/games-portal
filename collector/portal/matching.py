@@ -14,7 +14,7 @@ one from the other store. So even a wrong match can't show an unchecked picture.
 import re
 
 from . import steam
-from .safety import plain
+from .words import plain
 
 
 def same_name(text):

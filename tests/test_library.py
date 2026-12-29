@@ -67,6 +67,15 @@ def test_a_violent_owned_game_shows_its_cover(internet, run):
     assert run()["games"][0]["cover"]
 
 
+def test_an_owned_game_marked_mature_without_a_reason_loses_its_cover_everywhere(internet, run, storage):
+    cover = run()["games"][0]["cover"]
+    storage.publish("games", {"newOnSteam": [{"cover": cover, "pictureKey": "steam-1"}]})
+    internet.owned_items[0]["content_descriptorids"] = [5]
+    game = run(NOW + DAY)["games"][0]
+    assert (game["cover"], game["tileReason"]) == (None, "unclear")
+    assert not storage.covers()
+
+
 def test_a_game_that_left_the_store_is_listed_by_name(internet, run):
     internet.owned_items = []
     game = run()["games"][0]

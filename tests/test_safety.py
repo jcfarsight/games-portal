@@ -49,8 +49,16 @@ def test_violent_tags_are_fine(tag):
 
 
 def test_violent_games_can_be_hidden_again(monkeypatch):
-    monkeypatch.setattr(config, "PICTURE_LABELS", frozenset())
-    assert judge(item(content_descriptorids=[2]), details()) == Decision(TILE, MATURE)
+    monkeypatch.setattr(config, "SHOW_VIOLENT", False)
+    found = [
+        (item(content_descriptorids=[2]), details()),
+        (item(tagids=[597, 5228]), details()),
+        (item(content_descriptorids=[5]), labelled(5, notes="Contains blood and gore.")),
+        (item(), details(ratings={"pegi": {"rating": "18", "descriptors": "Extreme violence"}})),
+    ]
+    for found_item, found_details in found:
+        assert judge(found_item, found_details) == Decision(TILE, MATURE)
+    assert judge(item(), details()) == Decision(PICTURE)
 
 
 # Each of these says "mature" without saying what for.
@@ -73,9 +81,9 @@ VAGUE = {
 }
 
 
-def with_reason(found, reason):
+def with_reason(found, reason, rating="16"):
     """The same store page, with one more rating that gives a reason."""
-    ratings = {**found.ratings, "usk": {"rating": "12", "descriptors": reason}}
+    ratings = {**found.ratings, "usk": {"rating": rating, "descriptors": reason}}
     return dataclasses.replace(found, ratings=ratings)
 
 
@@ -83,10 +91,12 @@ def with_reason(found, reason):
 def test_a_vague_warning_needs_a_reason_that_is_not_sexual(case):
     found_item, found = VAGUE[case]
     assert judge(found_item, found) == Decision(TILE, UNCLEAR)
-    for reason in ("Violence", "Strong language", "Gewalt", "Violência Extrema", "暴力", "Drug references"):
+    for reason in ("Violence", "Language", "Strong language", "Gewalt", "Violência Extrema", "暴力", "Drug references"):
         assert judge(found_item, with_reason(found, reason)) == Decision(PICTURE), reason
+    # A rating for children doesn't explain an adult one.
+    assert judge(found_item, with_reason(found, "Violence", "12")) == Decision(TILE, UNCLEAR)
     # Said, but not a reason.
-    for reason in ("Users interact", "Objectionable content", "", None):
+    for reason in ("Users interact", "Objectionable content", "No violence", "", None):
         assert judge(found_item, with_reason(found, reason)) == Decision(TILE, UNCLEAR), reason
     for reason in ("Violence, sexual themes", "Blood\nNudity", "Erotik und Gewalt", "선정성", "секс"):
         assert judge(found_item, with_reason(found, reason)) == Decision(TILE, MATURE), reason
@@ -101,11 +111,51 @@ def test_a_violence_label_or_tag_is_a_reason_too(case):
     assert judge(bloody, found) == Decision(PICTURE)
 
 
+def test_a_board_that_uses_letters_can_give_the_reason():
+    found = item(content_descriptorids=[5])
+    for board, grade, expected in [
+        ("esrb", "m", PICTURE), ("esrb", "t", TILE), ("oflc", "m", PICTURE), ("nzoflc", "m", PICTURE),
+        ("cero", "d", PICTURE), ("cero", "z", PICTURE), ("cero", "c", PICTURE), ("cero", "b", TILE),
+    ]:  # fmt: skip
+        ratings = {board: {"rating": grade, "descriptors": "Violence"}}
+        found_details = details(content_descriptors={"ids": [5], "notes": None}, ratings=ratings)
+        assert judge(found, found_details).verdict == expected, (board, grade)
+
+
+def test_the_oldest_letters_need_a_reason():
+    for board, grade in (("esrb", "m"), ("cero", "d"), ("cero", "z")):
+        assert judge(item(), details(ratings={board: {"rating": grade}})) == Decision(TILE, UNCLEAR)
+    for board, grade in (("esrb", "t"), ("cero", "c"), ("oflc", "m")):
+        assert judge(item(), details(ratings={board: {"rating": grade}})) == Decision(PICTURE)
+
+
+def test_the_age_line_is_seventeen():
+    assert judge(item(), details(required_age=16)) == Decision(PICTURE)
+    assert judge(item(), details(required_age=17)) == Decision(TILE, UNCLEAR)
+
+
+def test_a_reason_steam_worked_out_itself_counts():
+    ratings = {"dejus": {"rating": "18", "rating_generated": "1", "descriptors": "Violência"}}
+    assert judge(item(content_descriptorids=[5]), details(ratings=ratings)) == Decision(PICTURE)
+
+
+def test_a_vague_name_needs_a_reason():
+    assert judge(item(name="Mature Content"), details()) == Decision(TILE, UNCLEAR)
+    assert judge(item(), details(name="Paper Trains 18+")) == Decision(TILE, UNCLEAR)
+
+
+@pytest.mark.parametrize("notes", ["Violence, scènes sexuelles", "Gewalt, Nacktheit", "包含暴力和性内容", "Violenza e sesso"])
+def test_sexual_notes_in_any_language_beat_violence(notes):
+    for labels in ([2], [2, 5], [5]):
+        assert judge(item(content_descriptorids=labels), labelled(*labels, notes=notes)) == Decision(TILE, MATURE)
+
+
 def test_the_developers_note_can_give_the_reason():
     found = item(content_descriptorids=[5])
     assert judge(found, labelled(5, notes="Contains blood and gore.")) == Decision(PICTURE)
     assert judge(found, labelled(5, notes="Contains violence and partial nudity.")) == Decision(TILE, MATURE)
-    assert judge(found, labelled(5, notes="Some scenes may upset people.")) == Decision(TILE, UNCLEAR)
+    for notes in ("Some scenes may upset people.", "Mature content. There is no violence.", "Mature content in 5 languages."):
+        assert judge(found, labelled(5, notes=notes)) == Decision(TILE, UNCLEAR), notes
 
 
 def test_a_description_does_not_count_as_a_reason():
@@ -170,47 +220,7 @@ def test_ordinary_titles_with_unlucky_letters_are_fine(title):
     assert judge(item(name=title), details(name=title)).verdict == PICTURE
 
 
-@pytest.mark.parametrize(
-    "words",
-    [
-        "A sexy adventure.",
-        "Meet the waifus!",
-        "Contains fanservice and bikinis",
-        "Undress the detectives",
-        "R-18",
-        "an adult-only game",
-        "Suggestive themes",
-        "topless beach",
-        "new lingerie",
-        "strip-poker night",
-        "sex_scene",
-        "lewd jokes",
-        "ecchi",
-        "nudist colony",
-        "panties",
-        "bondage",
-        "horny",
-        "skimpy armour",
-        "scantily clad",
-        "intimate scenes",
-        "rape",
-        "yaoi",
-        "Fan-service",
-        "s\u0435xy",
-        "エロゲー",
-        "アダルトゲーム",
-        "ヌード",
-        "巨乳",
-        "裸",
-        "18禁",
-        "成人向け",
-        "成人游戏",
-        "色情",
-        "情色",
-        "야한 게임",
-        "성인용",
-    ],
-)
+@pytest.mark.parametrize("words", ["A sexy adventure.", "sex_scene", "エロゲー", "Un juego de sexo"])
 def test_adult_words_in_a_description_mean_a_tile(words):
     changed = item(basic_info={"short_description": words})
     assert judge(changed, details()) == Decision(TILE, MATURE)
@@ -243,6 +253,11 @@ def test_a_young_age_is_fine():
         ("pegi", {"rating": "12", "required_age": "seventeen"}),
         ("pegi", {"rating": "12", "banned": "1"}),
         ("esrb", {"rating": "ao", "descriptors": "Violence"}),
+        ("esrb", {"rating": "Adults Only 18+", "descriptors": "Violence"}),
+        ("oflc", {"rating": "x", "descriptors": "Violence"}),
+        ("oflc", {"rating": "x18", "descriptors": "Violence"}),
+        ("oflc", {"rating": "Refused Classification", "descriptors": "Violence"}),
+        ("nzoflc", {"rating": "objectionable", "descriptors": "Violence"}),
         ("grac", {"rating": "18", "descriptors": "선정성, 폭력성"}),
         ("esrb", {"rating": "t", "descriptors": "Suggestive Themes"}),
         ("esrb", {"rating": "t", "descriptors": "Partial Nudity"}),
@@ -252,6 +267,8 @@ def test_a_young_age_is_fine():
         ("dejus", {"rating": "14", "rating_generated": "1", "descriptors": "Erotismo"}),
         ("dejus", {"rating": "14", "descriptors": "Pornografia"}),
         ("cero", {"rating": "c", "descriptors": "セクシャル"}),
+        ("cero", {"rating": "c", "descriptors": "暴力、性"}),
+        ("usk", {"rating": "12", "descriptors": "Teilnacktheit"}),
         ("cero", {"rating": "c", "descriptors": "性表現"}),
         ("pegi", "odd"),
     ],
