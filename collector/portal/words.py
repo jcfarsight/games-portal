@@ -17,25 +17,28 @@ ADULT_TITLE = (
 # Whole words that point to sexual content or nudity, wherever they are written.
 SEXUAL_WORDS = (
     *ADULT_TITLE,
-    r"sexy\w*", "sexier", r"sexiness", r"nude\w*", r"nudi\w*", "naked", "bondage", r"kink\w*",
+    r"sexy\w*", "sexier", r"sexiness", r"nude\w*", r"nudi\w*", "naked", "bondage", "kink(?:y|ier|iest)",
     r"fetish\w*", r"lewd\w*", "ecchi", "yaoi", "yuri", "waifus?", "harems?", r"boob\w*", "busty",
     "breasts?", "tits", "cleavage", "buttocks", "underwear", "lingerie", "panties", "bikinis?",
     "topless", "unclothed", "without clothes", r"undress\w*", "strip(?:per|pers|tease|ping)",
     r"strip (?:poker|tease|club)\w*", "scantily", "skimpy", r"provocative\w*", "risque",
     r"revealing (?:cloth\w*|outfits?|costumes?)", r"pin ?ups?", r"seduc\w*", r"sensual\w*",
-    r"succub\w*", "uncensored", "horny", r"orgasm\w*", r"masturbat\w*", "suggestive",
+    r"succub\w*", "uncensored(?! (?:blood|gore|violence))", "horny", r"orgasm\w*", r"masturbat\w*", "suggestive",
     "fan ?service", "orgy", "orgies", "intercourse", "genitalia", "penis(?:es)?", "vaginas?",
     "love scenes?", "making love", "romantic scenes?", "intimacy",
     r"intimate (?:scenes?|contact|relations\w*)", r"brothel\w*", r"prostitut\w*", "hookers?",
     "rap(?:e|es|ed|ing|ist|ists)", r"incest\w*", r"molest\w*",
     "adults? (?:only|games?|content|themes?|material|scenes?|situations?)", "mature scenes?",
-    "explicit (?:content|scenes?|images?)(?! of (?:violence|gore|blood))",
+    "explicit (?:content|scenes?|images?)(?!(?: of|:) (?:violence|gore|blood))",
+    "innuendos?", "swimsuits?", "swimwear", "nipples?", "(?:partially|barely) (?:clothed|dressed)",
+    "(?:adult|mature) (?:humou?r|jokes?|language)", "adult (?:nature|entertainment|oriented)",
+    r"18 ?\+? (?:scenes?|content)",
 )  # fmt: skip
 
 # How words for sex and nudity start, in the languages rating boards and developers use.
 SEXUAL_STEMS = (
     r"sex(?!tant|tet|ton|tuple)", "seks", "sess(?:o|ual)", "cinsel", r"nud(?!ge|gi)", "nackt",
-    "naakt", "nago", "desnud", "erot", "porn", "genital", "prostit", "секс", "эрот", "обнаж",
+    "naakt", "nago(?!ya|mi)", "desnud", "erot", "porn", "genital", "prostit", "секс", "эрот", "обнаж",
 )  # fmt: skip
 
 # The same in scripts that don't put spaces between words.
@@ -49,7 +52,7 @@ SEXUAL_SIGNS_IN_NOTES = ("性", "セク", "水着", "恋愛", "戀愛")
 # Everyday words that hold the character for sex, which also means "-ness".
 HARMLESS_SIGNS = (
     "可能性", "男性", "女性", "性別", "性别", "性格", "個性", "个性", "特性", "反社會性",
-    "反社会性", "危險性", "危险性", "攻擊性", "攻击性", "中毒性", "互動性", "互动性",
+    "反社会性", "危險性", "危险性", "攻擊性", "攻击性", "中毒性", "互動性", "互动性", "人性", "刺激性", "破坏性", "破壞性",
 )  # fmt: skip
 
 # These warn of something without saying what.
@@ -62,19 +65,21 @@ VAGUE_MARKS = r"(?<!\d)18 ?(?:\+|plus\b)|\+ ?18(?!\d)"
 # Reasons that aren't sexual. These are how the words start.
 OTHER_REASONS = (
     "violen", "gewalt", "geweld", "przemoc", "насил", "blood", "blut", "sangre", "gore", "gory",
-    "horror", "terror", "fear", "frighten", "jump ?scare", "angst", "weapon", "guns?(?![^\\W\\d_])",
-    "shoot", "kill", "murder", "death", "dismember", "mutilat", "suicid", "brutal", "cruel",
+    "horror", "terror", "fear", "frighten", "jump ?scare", "angst", "weapon", "gun(?:s|fire|shots?|play)?(?![^\\W\\d_])",
+    "gruesome", "disturbing", "self harm", "scary", "schreck", "medo(?![^\\W\\d_])",
+    "atos criminosos", "shoot", "kill", "murder", "death", "dismember", "mutilat", "suicid", "brutal", "cruel",
     "torture", "war(?:fare)?(?![^\\W\\d_])", "combat", "profan", "swear", "cursing",
-    "(?:strong|bad|coarse|foul|offensive) lang", "drug", "drog", "alcohol", "alkohol", "alcool",
+    "(?:strong|bad|coarse|foul|offensive|explicit|harsh|crude|vulgar) lang", "drug", "drog", "alcohol", "alkohol", "alcool",
     "tobacco", "gambl", "glucksspiel",
 )  # fmt: skip
-OTHER_SIGNS = ("暴力", "流血", "出血", "血腥", "恐怖", "폭력", "공포")
+OTHER_SIGNS = ("暴力", "流血", "出血", "血腥", "恐怖", "폭력", "공포", "犯罪", "범죄", "약물")
 # Boards say just "Language". In a note that could be about translations.
 OTHER_REASONS_OF_BOARDS = ("language", "langage", "lenguaje", "linguagem", "sprache")
-# "No violence" gives no reason. A text with one of these in it isn't used as one.
+# "No violence" gives no reason, so the text from one of these to the end of its sentence
+# is passed over.
 DENIALS = (
     "no", "not", "without", "free of", "free from", "never", "none", "neither", "nor", "cannot",
-    r"\w+n[’' ]t", "kein(?:e|en)?", "ohne", "sin", "sans", "sem", "senza",
+    r"\w+n[’' ]t", "kein(?:e|en)?", "ohne", "sans", "sem", "senza",
 )  # fmt: skip
 
 # Only a letter carries a word on, so "Hentai2" counts and "Essex" doesn't.
@@ -107,7 +112,7 @@ _VAGUE = re.compile(f"{_whole(VAGUE_WORDS).pattern}|{VAGUE_MARKS}")
 _OTHER_REASONS = _starts(OTHER_REASONS)
 _OTHER_REASONS_OF_BOARDS = _starts(OTHER_REASONS_OF_BOARDS)
 _OTHER_SIGNS = _anywhere(OTHER_SIGNS)
-_DENIALS = _whole(DENIALS)
+_DENIED = re.compile(_whole(DENIALS).pattern + r"[^.;:!?\n]*")
 
 
 def plain(text):
@@ -166,9 +171,7 @@ def is_vague(text):
 
 def gives_other_reason(text, *, board=False):
     """Whether it says what is mature, and that isn't sexual. board: a board wrote it."""
-    written = _spellings(text)[0]
-    if _DENIALS.search(written):
-        return False
+    written = _DENIED.sub(" ", _spellings(re.sub(r"[\r\n]+", ". ", str(text or "")))[0])
     return bool(
         _OTHER_REASONS.search(written)
         or (board and _OTHER_REASONS_OF_BOARDS.search(written))

@@ -19,8 +19,8 @@ checks. The browser is told to refuse pictures from anywhere else.
 | Labelled adults only or frequent nudity or sexual content, tagged Hentai, or an adult title | Never listed |
 | Labelled some nudity or sexual content, or with a label this site doesn't know | Plain tile |
 | Tagged Nudity, Sexual Content, Anime or similar (see `TILE_TAGS`) | Plain tile |
-| Sexual words in its name, description, developer's note or rating reasons | Plain tile |
-| Refused a rating, or rated adults only (AO or X18+) | Plain tile |
+| Sexual words in its name, descriptions, developer's note or rating reasons | Plain tile |
+| Rated adults only (AO or X18+), or refused a rating without violence as the reason | Plain tile |
 | Marked mature or rated 17 and over, with no reason given | Plain tile |
 | No labels, no tags, or never successfully checked | Plain tile |
 | Everything else, violent games included | Cover |

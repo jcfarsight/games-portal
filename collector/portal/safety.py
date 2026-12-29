@@ -26,8 +26,10 @@ UNCLEAR = "unclear"  # marked mature, and nothing says why
 UNKNOWN = "unknown"  # not checked yet
 WARNINGS = frozenset({MATURE, UNCLEAR})
 
-# Refused, or adults only in the sexual sense. No reason makes up for these.
-_REFUSED = re.compile(r"ao|rc|x ?(?:18\+?)?|objectionable|(?:refused|banned|adults? only)\b.*")
+# Adults only, in the sexual sense. No reason makes up for these.
+_ADULTS_ONLY = re.compile(r"ao|x ?(?:18\+?)?|adults? only\b.*")
+# A board can refuse a game for violence too, but then it has to say so itself.
+_REFUSED = re.compile(r"rc|objectionable|(?:refused|banned)\b.*")
 # What letters stand for. Where a board isn't listed, M is 15, as in Australia.
 _GRADE_AGES = {
     "esrb": {"t": 13, "m": 17},
@@ -65,14 +67,15 @@ def _rating_age(board, rating):
 
 
 def _rating_is_adult(board, rating):
-    """Sexual, refused or unreadable. No reason makes up for any of those."""
-    return (
-        not isinstance(rating, dict)
-        or words.is_sexual_note(rating.get("descriptors"))
-        or str(rating.get("banned") or "0") not in ("0", "false")
-        or bool(_REFUSED.fullmatch(words.plain(rating.get("rating")).strip()))
-        or _rating_age(board, rating) is None
-    )
+    """Sexual, adults only, unreadable, or refused without a reason that isn't sexual."""
+    if not isinstance(rating, dict) or _rating_age(board, rating) is None:
+        return True
+    reasons = rating.get("descriptors")
+    grade = words.plain(rating.get("rating")).strip()
+    if words.is_sexual_note(reasons) or _ADULTS_ONLY.fullmatch(grade):
+        return True
+    refused = str(rating.get("banned") or "0") not in ("0", "false") or _REFUSED.fullmatch(grade)
+    return bool(refused) and not words.gives_other_reason(reasons, board=True)
 
 
 def _is_generated(rating):
@@ -124,6 +127,7 @@ def judge(item, details, tag_names):
         or tags & config.TILE_TAGS
         or any(map(words.is_sexual, [*names, *texts, *tagged]))
         or words.is_sexual_note(notes)
+        or (details is not None and details.sexual_text)
         or any(_rating_is_adult(board, rating) for board, rating in ratings.items())
     )
     violent = config.VIOLENCE in labels or tags & config.VIOLENT_TAGS

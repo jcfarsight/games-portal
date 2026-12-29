@@ -7,9 +7,10 @@ ratings and repeats the labels, so one can be checked against the other.
 
 import html
 import json
+import re
 from dataclasses import dataclass, field
 
-from . import config, web
+from . import config, web, words
 
 API = "https://api.steampowered.com"
 STORE = "https://store.steampowered.com"
@@ -55,6 +56,7 @@ class Details:
     required_age: object
     labels: object  # a list of numbers, or None when Steam sent no labels at all
     notes: str
+    sexual_text: bool  # whether the long description has sexual words in it
     ratings: dict = field(default_factory=dict)
     description: str = ""
     header_image: str = ""
@@ -275,6 +277,11 @@ def parse_details(data):
         required_age=data.get("required_age"),
         labels=labels["ids"] if isinstance(labels.get("ids"), list) else None,
         notes=str(labels.get("notes") or ""),
+        # Only the answer is kept, because the text itself can run to many pages.
+        sexual_text=any(
+            words.is_sexual(html.unescape(re.sub(r"<[^>]*>", " ", str(data.get(name) or ""))))
+            for name in ("detailed_description", "about_the_game")
+        ),
         ratings=ratings if isinstance(ratings, dict) else {},
         description=html.unescape(str(data.get("short_description") or "")),
         header_image=str(data.get("header_image") or ""),

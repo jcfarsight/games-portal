@@ -37,6 +37,7 @@ def details_to_state(details, now):
         "required_age": details.required_age,
         "labels": details.labels,
         "notes": details.notes,
+        "sexual_text": details.sexual_text,
         "ratings": details.ratings,
         "description": details.description,
         "header_image": details.header_image,

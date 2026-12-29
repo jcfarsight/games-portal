@@ -256,8 +256,8 @@ def test_a_young_age_is_fine():
         ("esrb", {"rating": "Adults Only 18+", "descriptors": "Violence"}),
         ("oflc", {"rating": "x", "descriptors": "Violence"}),
         ("oflc", {"rating": "x18", "descriptors": "Violence"}),
-        ("oflc", {"rating": "Refused Classification", "descriptors": "Violence"}),
-        ("nzoflc", {"rating": "objectionable", "descriptors": "Violence"}),
+        ("oflc", {"rating": "Refused Classification"}),
+        ("nzoflc", {"rating": "objectionable"}),
         ("grac", {"rating": "18", "descriptors": "선정성, 폭력성"}),
         ("esrb", {"rating": "t", "descriptors": "Suggestive Themes"}),
         ("esrb", {"rating": "t", "descriptors": "Partial Nudity"}),
@@ -270,11 +270,31 @@ def test_a_young_age_is_fine():
         ("cero", {"rating": "c", "descriptors": "暴力、性"}),
         ("usk", {"rating": "12", "descriptors": "Teilnacktheit"}),
         ("cero", {"rating": "c", "descriptors": "性表現"}),
+        ("usk", {"rating": "18", "banned": "1", "descriptors": "Gewalt und Sexszenen"}),
         ("pegi", "odd"),
     ],
 )
 def test_an_adult_rating_from_any_board_means_a_tile(board, rating):
     assert judge(item(), details(ratings={board: rating})) == Decision(TILE, MATURE)
+
+
+def test_a_game_refused_for_violence_shows_its_picture():
+    for board, rating in (
+        ("usk", {"rating": "bpjm", "banned": "1", "descriptors": "Drastische Gewalt"}),
+        ("oflc", {"rating": "rc", "descriptors": "High impact violence"}),
+    ):
+        violent = item(content_descriptorids=[2])
+        assert judge(violent, details(ratings={board: rating})) == Decision(PICTURE)
+        # Somebody else's reason isn't enough for a refusal.
+        silent = {**rating, "descriptors": ""}
+        assert judge(violent, details(ratings={board: silent})) == Decision(TILE, MATURE)
+
+
+def test_the_long_description_is_read_too():
+    for name in ("detailed_description", "about_the_game"):
+        found = details(**{name: "<h2>Story</h2><p>Undress the &#115;py.</p>"})
+        assert judge(item(), found) == Decision(TILE, MATURE)
+    assert judge(item(), details(about_the_game="<p class='sexy'>Trains</p>")) == Decision(PICTURE)
 
 
 def test_milder_ratings_are_fine():

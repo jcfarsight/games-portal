@@ -353,8 +353,8 @@ function SettingsPage({
       <h2>Pictures</h2>
       <Check label="Show pictures on this device" on={settings.pictures} set={(on) => change({ pictures: on })} />
       <p>
-        A cover only appears when nothing Steam says about the game mentions sexual content or nudity. Violent games
-        show theirs. A game marked mature without a reason gets a plain tile with its name, and so does one that couldn’t
+        A cover only appears when Steam’s labels, tags, ratings and text for the game show no sign of sexual content or
+        nudity. Violent games show theirs. A game marked mature without a reason gets a plain tile with its name, and so does one that couldn’t
         be checked. Nobody looks at the pictures themselves, so a game with the wrong labels can still show one.
       </p>
       <h2>Pictures you’ve hidden</h2>

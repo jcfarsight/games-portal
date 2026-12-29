@@ -26,7 +26,8 @@ EXAMPLES = {
         "suggestive", "fan-service", "orgy", "orgies", "intercourse", "genitalia", "penises",
         "vagina", "love scenes", "making love", "romantic scenes", "intimacy", "intimate scenes",
         "brothels", "prostitute", "hooker", "raping", "incestuous", "molested",
-        "adult situations", "mature scenes", "explicit content",
+        "adult situations", "mature scenes", "explicit content", "innuendo", "swimsuits",
+        "swimwear", "nipples", "partially clothed", "Mature Humor", "adult nature", "18+ scenes",
     ],
     "SEXUAL_STEMS": [
         "scènes sexuelles", "Seks", "Sesso", "Cinsellik", "Nudité", "Nacktheit", "Naaktheid",
@@ -41,22 +42,23 @@ EXAMPLES = {
     "SEXUAL_SIGNS_IN_NOTES": ["暴力、性", "セクハラ", "水着", "恋愛", "戀愛"],
     "HARMLESS_SIGNS": [
         "可能性", "男性", "女性", "性別", "性别", "性格", "個性", "个性", "特性", "反社會性",
-        "反社会性", "危險性", "危险性", "攻擊性", "攻击性", "中毒性", "互動性", "互动性",
+        "反社会性", "危險性", "危险性", "攻擊性", "攻击性", "中毒性", "互動性", "互动性", "人性", "刺激性", "破坏性", "破壞性",
     ],
     "VAGUE_WORDS": ["for adults", "Mature content", "mature themes", "mature audiences", "R-18"],
     "OTHER_REASONS": [
         "Violencia", "Gewalt", "Geweld", "Przemoc", "насилие", "Blood", "Blut", "Sangre", "gore",
         "gory", "Horror", "Terror", "Fear", "frightening", "jump scares", "Angst", "weapons",
-        "guns", "shooting", "killing", "murder", "death", "dismemberment", "mutilation",
+        "gunfire", "gruesome", "disturbing images", "self-harm", "scary scenes", "Schreckmomente",
+        "Medo", "Atos Criminosos", "shooting", "killing", "murder", "death", "dismemberment", "mutilation",
         "suicide", "brutality", "cruelty", "torture", "warfare", "combat", "Profanity",
         "swearing", "cursing", "strong language", "Drugs", "Drogen", "alcohol", "Alkohol",
         "Álcool", "tobacco", "Gambling", "Glücksspiel",
     ],
-    "OTHER_SIGNS": ["暴力", "流血", "出血", "血腥", "恐怖", "폭력성", "공포"],
+    "OTHER_SIGNS": ["暴力", "流血", "出血", "血腥", "恐怖", "폭력성", "공포", "犯罪", "범죄", "약물"],
     "OTHER_REASONS_OF_BOARDS": ["Language", "Langage", "Lenguaje", "Linguagem", "Sprache"],
     "DENIALS": [
         "no", "not", "without", "free of", "free from", "never", "none", "neither", "nor",
-        "cannot", "doesn’t", "keine", "ohne", "sin", "sans", "sem", "senza",
+        "cannot", "doesn’t", "keine", "ohne", "sans", "sem", "senza",
     ],
 }  # fmt: skip
 
@@ -107,7 +109,8 @@ def test_disguised_words_are_recognised(text):
     [
         "Sussex Trains", "Sextant Voyage", "Essex Express", "a sextet", "Strip mining", "nudge it",
         "Fun for adults and kids", "Explicit scenes of violence", "grapes", "scraped",
-        "Tanks and trains", "Raptor", "therapist", "titanic", "可能性", "Mature forests",
+        "Tanks and trains", "Nagoya", "working out the kinks", "Uncensored blood", "Explicit content: gore",
+        "Raptor", "therapist", "titanic", "可能性", "Mature forests",
     ],
 )  # fmt: skip
 def test_ordinary_words_are_not_sexual(text):
@@ -143,3 +146,22 @@ def test_these_are_not_reasons(text):
 def test_only_boards_can_say_just_language():
     assert not words.gives_other_reason("Language")
     assert words.gives_other_reason("Language", board=True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Contains blood and violence. Not suitable for children.",
+        "Contains graphic violence and may not be suitable for all audiences.",
+        "This Game may contain content not appropriate for all ages, or may not be appropriate for viewing at work: Violence",
+        "Not for children\nViolence",
+        "A tale of sin, blood and murder.",
+    ],
+)
+def test_a_reason_still_counts_beside_something_denied(text):
+    assert words.gives_other_reason(text)
+
+
+@pytest.mark.parametrize("text", ["Contains no blood, gore or violence.", "There is no violence.", "Mature themes without violence"])
+def test_a_denied_reason_does_not_count(text):
+    assert not words.gives_other_reason(text)
