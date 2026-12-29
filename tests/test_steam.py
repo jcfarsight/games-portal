@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from samples import NOW, Internet, giveaway_item, raw_item
 
@@ -56,10 +58,38 @@ def test_games_are_looked_up_in_batches(internet):
     assert sum("GetItems" in url for url in internet.asked) == 3
 
 
-def test_the_key_is_sent_only_when_there_is_one(internet):
-    steam.search("Paper Trains")
-    steam.search("Paper Trains", "KEY")
-    assert ["key=KEY" in url for url in internet.asked] == [False, True]
+def test_a_long_list_is_read_to_the_end(monkeypatch):
+    everything = [raw_item(n, f"Game {n}") for n in range(1, 451)]
+
+    def get_json(url, params):
+        query = json.loads(params["input_json"])["query"]
+        part = everything[query["start"] : query["start"] + query["count"]]
+        return {"response": {"metadata": {"total_matching_records": 450}, "store_items": part}}
+
+    monkeypatch.setattr(web, "get_json", get_json)
+    assert len(steam.newest_free(NOW)) == 450
+
+
+def test_an_offer_in_the_second_purchase_option_counts():
+    raw = giveaway_item(1)
+    raw["purchase_options"] = [{"final_price_in_cents": "999"}, raw.pop("best_purchase_option")]
+    assert steam.parse_item(raw).is_giveaway
+
+
+@pytest.mark.parametrize(
+    "odd",
+    [
+        {"categories": [1]},
+        {"basic_info": "x"},
+        {"release": [1]},
+        {"purchase_options": [1]},
+        {"purchase_options": 1},
+        {"release": {"steam_release_date": []}},
+    ],
+)
+def test_one_oddly_shaped_game_does_not_stop_the_rest(internet, odd):
+    internet.search_results = [raw_item(1, **odd), raw_item(2)]
+    assert 2 in [item.appid for item in steam.search("Paper Trains")]
 
 
 def test_a_store_page_for_another_game_is_refused(internet):

@@ -3,7 +3,7 @@
 A private website for one person. It shows:
 
 - **Free now:** games that can be claimed for free on Steam, Epic and GOG
-- **New on Steam:** free games released in the last 30 days, newest first
+- **New on Steam:** free games released in the last 30 days, newest first, up to 600
 - **My unfinished games:** owned Steam games with achievements still to earn
 
 Every game has its official age ratings with the reasons, and links to fuller parents'
@@ -16,26 +16,42 @@ checks. The browser is told to refuse pictures from anywhere else.
 
 | What Steam says about the game | What the site does |
 | --- | --- |
-| Adults only, frequent nudity or sexual content, or tagged Hentai | Never listed |
+| Labelled adults only or frequent nudity or sexual content, tagged Hentai, or an adult title | Never listed |
 | Any other mature label, including violence | Plain tile |
 | Tagged Anime, Nudity, Gore or similar (see `TILE_TAGS`) | Plain tile |
-| Adult words in its name, description or rating reasons, or rated 17 and up | Plain tile |
-| No labels, no tags, a failed lookup or any error | Plain tile |
+| Adult words in its name, description or rating reasons | Plain tile |
+| Rated 17 or over by a ratings board | Plain tile |
+| No labels, no tags, or never successfully checked | Plain tile |
 | Everything clean | Cover |
 
+A tile shows the name, ratings and links, without the description.
+
+Labels and tags are read again on every run, and store pages about once a day. If Steam's
+store pages stop answering, the last good answer counts for seven days, and then the cover
+goes.
+
 Epic and GOG have no labels of their own, so their games are looked up on Steam. The names
-have to be the same, and only one Steam game may have that name. Otherwise it's a plain tile.
+have to be the same. If two Steam games share the name, the game gets a plain tile, unless the
+post about it links to one of them.
 
-**Hide this** on any picture hides it on every device and deletes our copy. Settings can turn
-off all pictures.
+**Hide this** on any picture deletes our copy and hides it on every device. A page that's already
+open somewhere else catches up when you go back to it. Settings can turn off all pictures.
 
-This is only as good as Steam's labels. A game that was labelled wrongly can still show its
-cover.
+What this can't do:
+
+- Nothing looks at the pictures themselves, so a game Steam labelled wrongly can still show its
+  cover.
+- Steam works out some ages itself from a questionnaire, and gives harmless games an 18. Those
+  ages are ignored. The reasons that come with them still count.
+- An adult game can be listed by name if Steam's labels can't be reached. It never gets a picture.
+
+To change it:
 
 - To loosen the labels, for example to show covers of violent games, change `PICTURE_LABELS`
   in `collector/portal/config.py`.
 - To look at the pictures themselves, for example with Amazon Rekognition, add a check to
-  `PICTURE_CHECKS` in `collector/portal/covers.py`. It runs before a cover is saved.
+  `PICTURE_CHECKS` in `collector/portal/covers.py`. Covers that are already saved go through it
+  too.
 
 ## How it fits together
 
@@ -91,6 +107,9 @@ To release a change later, repeat steps 4 and 6. To change the password, run
 `node scripts/setup.mjs --new-login` and then release.
 
 Steam's lists work without the key. Only the achievements page needs it.
+
+To release from a second computer, copy `infra/settings.auto.tfvars` and `infra/backend.hcl` to
+it. They aren't in GitHub. Running the set-up there works too, but it makes a new password.
 
 ## Good to know
 

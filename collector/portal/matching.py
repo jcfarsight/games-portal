@@ -4,6 +4,9 @@ Epic, GOG and Amazon publish no detailed content labels, so their games borrow
 Steam's. A wrong match is worse than none: the names have to be the same, and only
 one Steam game may have that name.
 
+A post that links to a game's Steam page settles which one it means, but the name still
+has to be the same.
+
 The picture is always the one from the Steam page whose labels were checked, never
 one from the other store. So even a wrong match can't show an unchecked picture.
 """
@@ -34,10 +37,10 @@ def pick(title, candidates):
     return next(iter(matches.values())) if len(matches) == 1 else None
 
 
-def find(title, linked=(), key=None):
+def find(title, linked=()):
     """linked: Steam ids named alongside the game, tried before a search."""
     if linked:
-        match = pick(title, steam.items(linked, key).values())
+        match = pick(title, steam.items(linked).values())
         if match:
             return match
-    return pick(title, steam.search(title, key))
+    return pick(title, steam.search(title))

@@ -3,7 +3,7 @@
 //   node scripts/setup.mjs               first set-up, or to add or change a key
 //   node scripts/setup.mjs --new-login   replace the password, then release
 
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { REGION, ROOT, read, run, signedInAccount, stop } from "./commands.mjs";
@@ -18,10 +18,21 @@ if ((await ask("Put the games portal in this account? Type yes to go on: ")).toL
   stop("Nothing was changed.");
 }
 
+const settings = join(ROOT, "infra", "settings.auto.tfvars");
+const hasLogin = existsSync(settings);
+if (hasLogin && !readFileSync(settings, "utf8").includes(`account_id = "${account}"`)) {
+  stop(`This computer is already set up for another AWS account. Sign in to that one, or delete
+${settings} to start again here. Nothing was changed.`);
+}
+
 // Where Terraform remembers what it made
 const bucket = `games-portal-tfstate-${account}`;
 if (read("aws", ["s3api", "head-bucket", "--bucket", bucket, "--expected-bucket-owner", account]).ok) {
   console.log(`Using the bucket ${bucket}`);
+  if (!hasLogin) {
+    console.log("The site may already be live from another computer. This makes a new password, which replaces the old one when you release.");
+    if ((await ask("Type yes to go on: ")).toLowerCase() !== "yes") stop("Nothing was changed.");
+  }
 } else {
   console.log(`Making the bucket ${bucket}`);
   run("aws", [
@@ -56,8 +67,7 @@ for (const [name, type, label, shape] of KEYS) {
   console.log("Saved in AWS.");
 }
 
-const settings = join(ROOT, "infra", "settings.auto.tfvars");
-if (existsSync(settings) && !process.argv.includes("--new-login")) {
+if (hasLogin && !process.argv.includes("--new-login")) {
   console.log("\nYour login hasn't changed.");
 } else {
   const password = makePassword();

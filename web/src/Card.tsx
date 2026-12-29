@@ -24,7 +24,7 @@ export function GameCard({ game, now, showStore }: { game: Game; now: number; sh
     <article className="card">
       <Picture game={game} />
       <div className="card-body">
-        <h3>
+        <h2>
           {link ? (
             <a href={link} target="_blank" rel="noreferrer">
               {game.title}
@@ -32,7 +32,7 @@ export function GameCard({ game, now, showStore }: { game: Game; now: number; sh
           ) : (
             game.title
           )}
-        </h3>
+        </h2>
         <When game={game} now={now} />
         <p className="facts">
           {showStore && <span className={`store ${game.store}`}>{STORES[game.store]}</span>}
@@ -57,7 +57,7 @@ export function OwnedCard({ game }: { game: OwnedGame }) {
     <article className="card">
       <Picture game={game} />
       <div className="card-body">
-        <h3>
+        <h2>
           <a
             href={`https://steamcommunity.com/my/stats/${encodeURIComponent(appid)}/achievements`}
             target="_blank"
@@ -65,7 +65,7 @@ export function OwnedCard({ game }: { game: OwnedGame }) {
           >
             {game.title}
           </a>
-        </h3>
+        </h2>
         <progress max={game.total} value={game.unlocked} aria-label={`Achievements in ${game.title}`} />
         <p className="when">
           {game.unlocked} of {game.total} earned, {left} to go

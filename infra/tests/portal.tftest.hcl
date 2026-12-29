@@ -48,7 +48,11 @@ run "the_whole_site_is_behind_the_login" {
   }
 
   assert {
-    condition     = strcontains(aws_cloudfront_function.login.code, var.login_hash)
+    condition = (
+      aws_cloudfront_function.login.publish &&
+      strcontains(aws_cloudfront_function.login.code, "statusCode: 401") &&
+      strcontains(aws_cloudfront_function.login.code, var.login_hash)
+    )
     error_message = "The login function must hold the login's hash."
   }
 }
@@ -78,13 +82,30 @@ run "nothing_is_public" {
 
 run "pictures_can_only_come_from_this_site" {
   assert {
-    condition     = strcontains(local.content_security_policy, "img-src 'self';")
-    error_message = "The browser must refuse pictures from anywhere else."
+    condition = alltrue([
+      for rule in ["default-src 'none'", "img-src 'self'", "script-src 'self'"] :
+      contains(
+        split("; ", aws_cloudfront_response_headers_policy.site.security_headers_config[0].content_security_policy[0].content_security_policy),
+        rule,
+      )
+    ])
+    error_message = "The browser must refuse pictures and code from anywhere else."
   }
 
   assert {
-    condition     = strcontains(local.content_security_policy, "default-src 'none';")
-    error_message = "Anything not named must be refused."
+    condition     = aws_cloudfront_response_headers_policy.site.security_headers_config[0].content_security_policy[0].override
+    error_message = "Nothing may replace the policy."
+  }
+
+  assert {
+    condition = alltrue([
+      for behaviour in concat(
+        [for one in aws_cloudfront_distribution.site.default_cache_behavior : one],
+        [for one in aws_cloudfront_distribution.site.ordered_cache_behavior : one],
+      ) :
+      behaviour.response_headers_policy_id == aws_cloudfront_response_headers_policy.site.id
+    ])
+    error_message = "Every path must send the policy."
   }
 }
 

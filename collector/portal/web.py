@@ -83,7 +83,7 @@ def get_bytes(url, *, data=None, headers=None, timeout=15, max_bytes=MAX_BODY, a
             if attempt == attempts or status not in (429, 500, 502, 503, 504):
                 # "from None" keeps the full address, key included, out of the logs.
                 raise FetchError(f"{where} answered {status}", status, body) from None
-        except (OSError, http.client.HTTPException) as error:
+        except (OSError, ValueError, http.client.HTTPException) as error:
             if attempt == attempts:
                 raise FetchError(f"{where} failed: {type(error).__name__}") from None
         time.sleep(2**attempt)

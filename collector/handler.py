@@ -30,9 +30,7 @@ def handler(event, context):
     keys = read_keys(boto3.client("ssm"), os.environ["KEY_PREFIX"])
     now = int(time.time())
     if job == "games":
-        result = pipeline.run(
-            storage, now, steam_key=keys.get("steam-key"), itad_key=keys.get("itad-key")
-        )
+        result = pipeline.run(storage, now, itad_key=keys.get("itad-key"))
     else:
         result = library.run(
             storage, now, steam_key=keys.get("steam-key"), steam_id=keys.get("steam-id")

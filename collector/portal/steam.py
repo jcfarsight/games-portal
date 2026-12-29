@@ -60,10 +60,10 @@ class Details:
     header_image: str = ""
 
 
-def _service(interface, method, payload, key=None):
+def _service(interface, method, payload):
+    # These lists are open to anyone. The key is only sent where Steam needs it, for the
+    # owned games, so a wrong key can't take the free games down with it.
     params = {"input_json": json.dumps(payload, separators=(",", ":"))}
-    if key:
-        params["key"] = key
     answer = web.get_json(f"{API}/{interface}/{method}/v1/", params)
     response = answer.get("response") if isinstance(answer, dict) else None
     if not isinstance(response, dict):
@@ -86,6 +86,14 @@ def _numbers(values):
 
 def parse_item(raw):
     """Turn one store item into an Item, or None when Steam won't vouch for it."""
+    try:
+        return _parse_item(raw)
+    except (TypeError, ValueError, AttributeError, KeyError):
+        # An odd shape in one game must not stop the rest.
+        return None
+
+
+def _parse_item(raw):
     if not isinstance(raw, dict) or raw.get("success") != 1 or raw.get("visible") is not True:
         return None
     appid, name = raw.get("appid"), raw.get("name")
@@ -124,7 +132,7 @@ def parse_item(raw):
     )
 
 
-def _query(filters, key, *, limit, page=200):
+def _query(filters, *, limit, page=200):
     found = {}
     start = 0
     while start < limit:
@@ -136,7 +144,6 @@ def _query(filters, key, *, limit, page=200):
                 "context": CONTEXT,
                 "data_request": ITEM_DATA,
             },
-            key,
         )
         metadata = response.get("metadata")
         if not isinstance(metadata, dict) or "total_matching_records" not in metadata:
@@ -151,7 +158,7 @@ def _query(filters, key, *, limit, page=200):
     return list(found.values())
 
 
-def newest_free(now, key=None):
+def newest_free(now):
     """Free games released in the last few weeks, newest first."""
     earliest = now - config.NEW_DAYS * 86400
     items = _query(
@@ -165,7 +172,6 @@ def newest_free(now, key=None):
                 "end_date": now,
             },
         },
-        key,
         limit=config.NEW_LIMIT,
     )
     # Steam ignores a filter it doesn't recognise, so the dates and the price are
@@ -178,7 +184,7 @@ def newest_free(now, key=None):
     return sorted(items, key=lambda item: (-item.released, item.appid))
 
 
-def giveaways(now, key=None):
+def giveaways(now):
     """Paid games and add-ons that can be kept for free right now."""
     items = _query(
         {
@@ -187,13 +193,12 @@ def giveaways(now, key=None):
             # 99 on purpose: Steam ignores this filter when it is set to 100.
             "price_filters": {"min_discount_percent": 99},
         },
-        key,
         limit=200,
     )
     return [item for item in items if item.is_giveaway and item.free_ends > now]
 
 
-def items(appids, key=None):
+def items(appids):
     found = {}
     appids = list(dict.fromkeys(appids))
     for start in range(0, len(appids), 50):
@@ -205,7 +210,6 @@ def items(appids, key=None):
                 "context": CONTEXT,
                 "data_request": ITEM_DATA,
             },
-            key,
         )
         for raw in response.get("store_items") or []:
             item = parse_item(raw)
@@ -214,7 +218,7 @@ def items(appids, key=None):
     return found
 
 
-def search(title, key=None):
+def search(title):
     response = _service(
         "IStoreQueryService",
         "SearchSuggestions",
@@ -225,13 +229,12 @@ def search(title, key=None):
             "filters": {"type_filters": {"include_games": True}},
             "data_request": ITEM_DATA,
         },
-        key,
     )
     return [item for item in map(parse_item, response.get("store_items") or []) if item]
 
 
-def tag_names(key=None):
-    response = _service("IStoreService", "GetTagList", {"language": config.LANGUAGE}, key)
+def tag_names():
+    response = _service("IStoreService", "GetTagList", {"language": config.LANGUAGE})
     return {
         tag["tagid"]: str(tag["name"]).strip()
         for tag in response.get("tags") or []
@@ -282,6 +285,9 @@ class LibraryError(Exception):
     """Something the owner of the Steam account has to fix. Safe to show on the site."""
 
 
+PRIVATE = "Steam says your profile's game details are private, so it won't share achievements."
+
+
 def owned_games(key, steam_id):
     try:
         answer = web.get_json(
@@ -323,9 +329,7 @@ def achievements(key, steam_id, appid):
         if "no stats" in message.lower():
             return 0, 0
         if "not public" in message.lower():
-            raise LibraryError(
-                "Steam says your profile's game details are private, so it won't share achievements."
-            ) from None
+            raise LibraryError(PRIVATE) from None
         raise
     stats = answer.get("playerstats") or {}
     if stats.get("success") is not True:

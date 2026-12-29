@@ -1,7 +1,7 @@
 import copy
 
 import pytest
-from samples import JPEG, NOW, Internet, epic_game, feed, giveaway_item, raw_details, raw_item
+from samples import JPEG, NOW, Internet, cover_address, epic_game, feed, giveaway_item, raw_details, raw_item
 
 from portal import config, covers, pipeline, web
 
@@ -205,6 +205,130 @@ def test_giving_up_when_the_store_blocks_us(internet, run):
     internet.down = {"appdetails"}
     run()
     assert sum("appdetails" in url for url in internet.asked) == 5
+
+
+def test_games_that_always_fail_do_not_hold_up_the_others(internet, run):
+    internet.newest = [raw_item(n, f"Game {n}") for n in range(1, 11)]
+    internet.store_pages = {n: raw_details(n, f"Game {n}") for n in range(1, 11)}
+    internet.down = {f"appids={n}&" for n in range(1, 6)}
+    run()
+    assert sum(bool(game["cover"]) for game in run(NOW + 6 * HOUR)["newOnSteam"]) == 5
+
+
+def test_giving_up_on_covers_when_steams_picture_servers_are_down(internet, run):
+    internet.newest = [raw_item(n, f"Game {n}") for n in range(1, 21)]
+    internet.store_pages = {n: raw_details(n, f"Game {n}") for n in range(1, 21)}
+    internet.down = {"steamstatic"}
+    assert len(run()["newOnSteam"]) == 20
+    assert sum("steamstatic" in url for url in internet.asked) == 5
+
+
+def test_each_stage_stops_before_its_time_runs_out(internet, storage):
+    internet.store_pages = {n: raw_details(n) for n in range(1, 4)}
+    ticks = iter([0, 0, config.DETAILS_SECONDS + 1])
+    found = pipeline.refresh_details(
+        [1, 2, 3], {}, NOW, pause=lambda seconds: None, clock=lambda: next(ticks)
+    )
+    assert list(found) == ["1"]
+    ticks = iter([0, 0, config.COVERS_SECONDS + 1])
+    store = pipeline.Covers(storage, set(), {}, clock=lambda: next(ticks))
+    assert store.get(1, cover_address(1))[0]
+    assert store.get(2, cover_address(2)) == (None, "error")
+
+
+def test_mature_games_stay_out_when_the_label_lookup_fails(internet, run):
+    adult = raw_details(10, content_descriptors={"ids": [3], "notes": None})
+    mature = raw_details(11, "Night Shift", content_descriptors={"ids": [1], "notes": None})
+    internet.newest = [raw_item(10), raw_item(11, "Night Shift")]
+    internet.store_pages = {10: adult, 11: mature}
+    internet.down = {"GetItems"}
+    games = run()["newOnSteam"]
+    assert [(game["title"], game["tileReason"], game["description"]) for game in games] == [
+        ("Night Shift", "mature", "")
+    ]
+
+
+def test_a_description_needs_the_same_proof_as_a_picture(internet, run):
+    internet.down = {"appdetails"}
+    assert run()["newOnSteam"][0]["description"] == ""
+
+
+def test_a_mature_game_loses_its_cover_even_if_the_other_list_still_names_it(internet, run, storage):
+    cover = run()["newOnSteam"][0]["cover"]
+    storage.publish("library", {"games": [{"cover": cover, "pictureKey": "steam-10"}]})
+    internet.newest[0]["content_descriptorids"] = [1]
+    run(NOW + 6 * HOUR)
+    assert not storage.covers()
+
+
+def test_a_cover_in_the_other_list_is_kept(internet, run, storage):
+    cover = run()["newOnSteam"][0]["cover"]
+    storage.publish("library", {"games": [{"cover": cover, "pictureKey": "steam-10"}]})
+    internet.newest = []
+    run(NOW + 6 * HOUR)
+    assert list(storage.covers()) == [cover.removeprefix("covers/")]
+
+
+def test_a_new_cover_on_steam_is_fetched_and_checked_again(internet, run):
+    first = run()["newOnSteam"][0]["cover"]
+    internet.store_pages[10]["header_image"] = cover_address(10) + "2"
+    internet.cover = JPEG + b"new"
+    second = run(NOW + 30 * HOUR)["newOnSteam"][0]["cover"]
+    assert second and second != first
+
+
+def test_adding_a_picture_check_sends_saved_covers_through_it(internet, run, storage, monkeypatch):
+    assert run()["newOnSteam"][0]["cover"]
+    monkeypatch.setattr(covers, "PICTURE_CHECKS", [lambda data, appid: False])
+    assert run(NOW + 6 * HOUR)["newOnSteam"][0]["cover"] is None
+    assert not storage.covers()
+
+
+def test_an_adult_offer_from_another_store_is_not_listed(internet, run):
+    internet.epic = [epic_game("Hentai Trains")]
+    internet.itad = [
+        {
+            "shop": {"id": 35, "name": "GOG"},
+            "url": "https://itad.link/abc/",
+            "isMature": True,
+            "publish": "2026-12-28T10:00:00+00:00",
+            "expiry": "2026-12-31T10:00:00+00:00",
+            "games": [{"id": "g1", "title": "Harbour Lights", "mature": False}],
+        }
+    ]
+    assert run(itad_key="KEY")["giveaways"] == []
+
+
+def test_a_post_without_an_end_date_is_dropped_after_three_days(internet, run):
+    internet.posts = feed(
+        ("Mon, 28 Dec 2026 12:00:00 +0000", '<a href="https://www.gog.com/en/game/paper_trains">x</a>')
+    )
+    assert len(run()["giveaways"]) == 1
+    internet.down = {"/rss/"}
+    assert run(NOW + 60 * HOUR)["giveaways"] == []
+
+
+def test_tag_names_are_remembered_when_steam_will_not_give_them(internet, run):
+    run()
+    internet.down = {"GetTagList"}
+    assert run(NOW + 6 * HOUR)["newOnSteam"][0]["cover"]
+
+
+def test_a_fault_in_one_source_is_logged_without_its_message(internet, run, monkeypatch, capsys):
+    def broken(now):
+        raise ValueError("SECRET")
+
+    monkeypatch.setattr(pipeline.stores, "epic", broken)
+    run()
+    printed = capsys.readouterr().out
+    assert "epic: ValueError" in printed and "SECRET" not in printed
+
+
+def test_browsers_do_not_keep_old_lists_or_share_covers(internet, run, storage):
+    cover = run()["newOnSteam"][0]["cover"]
+    kept = lambda key: storage.client.head_object(Bucket="web", Key=key)["CacheControl"]
+    assert kept("data/games.json") == "no-store"
+    assert kept(cover) == "private, max-age=3600"
 
 
 def test_notes_from_another_version_are_ignored(internet, run, storage):

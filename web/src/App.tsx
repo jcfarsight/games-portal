@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { GameCard, OwnedCard } from "./Card";
 import {
   getGames,
@@ -8,8 +8,7 @@ import {
   type LibraryList,
   type OwnedGame,
 } from "./data";
-import { getHidden, setHidden } from "./hidden";
-import { PicturesContext } from "./pictures";
+import { PicturesContext, usePictures } from "./pictures";
 import {
   loadSettings,
   passesFilters,
@@ -17,6 +16,7 @@ import {
   TASTES,
   type Settings,
 } from "./settings";
+import { useHidden } from "./useHidden";
 import { formatMoment } from "./words";
 
 const PAGES = { now: "Free now", new: "New on Steam", mine: "My unfinished games", settings: "Settings" };
@@ -24,19 +24,34 @@ type Page = keyof typeof PAGES;
 
 const AMAZON_CLAIMS = "https://luna.amazon.com/claims";
 const STALE_AFTER = 24 * 3600;
+const PICTURES_LAST = 7 * 24 * 3600;
 const PAGE_SIZE = 60;
 
 type Loaded<T> = { state: "loading" } | { state: "failed" } | { state: "ready"; list: T | null };
 
-function useList<T>(get: () => Promise<T | null>): Loaded<T> {
+/** Reads a list now, and again on each later visit. */
+function useList<T>(get: () => Promise<T | null>, visit: number): Loaded<T> {
   const [loaded, setLoaded] = useState<Loaded<T>>({ state: "loading" });
   useEffect(() => {
     get().then(
       (list) => setLoaded({ state: "ready", list }),
-      () => setLoaded({ state: "failed" }),
+      () => setLoaded((current) => (current.state === "ready" ? current : { state: "failed" })),
     );
-  }, [get]);
+  }, [get, visit]);
   return loaded;
+}
+
+/** Goes up by one each time you come back to the page, so nothing on it gets old. */
+function useVisit(): number {
+  const [visit, setVisit] = useState(0);
+  useEffect(() => {
+    const changed = () => {
+      if (document.visibilityState === "visible") setVisit((count) => count + 1);
+    };
+    document.addEventListener("visibilitychange", changed);
+    return () => document.removeEventListener("visibilitychange", changed);
+  }, []);
+  return visit;
 }
 
 const pageFromAddress = (): Page => {
@@ -47,19 +62,16 @@ const pageFromAddress = (): Page => {
 export function App() {
   const [page, setPage] = useState<Page>(pageFromAddress);
   const [settings, setSettings] = useState<Settings>(loadSettings);
-  const games = useList<GamesList>(getGames);
-  const library = useList<LibraryList>(getLibrary);
-  const [hidden, setHiddenSet] = useState<ReadonlySet<string> | null>(null);
-  const [notice, setNotice] = useState("");
+  const visit = useVisit();
+  const games = useList<GamesList>(getGames, visit);
+  const library = useList<LibraryList>(getLibrary, visit);
+  const { hidden, hide, show, notice, unsaved } = useHidden(visit);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
 
   useEffect(() => {
     const changed = () => setPage(pageFromAddress());
     window.addEventListener("hashchange", changed);
     const clock = window.setInterval(() => setNow(Math.floor(Date.now() / 1000)), 60_000);
-    getHidden().then(setHiddenSet, () =>
-      setNotice("The list of pictures you’ve hidden couldn’t be read, so no pictures are shown. Reload to try again."),
-    );
     return () => {
       window.removeEventListener("hashchange", changed);
       window.clearInterval(clock);
@@ -71,25 +83,6 @@ export function App() {
     setSettings(next);
     saveSettings(next);
   };
-
-  const hide = useCallback((key: string) => {
-    // Gone from this page straight away, whatever AWS says next.
-    setHiddenSet((current) => current && new Set([...current, key]));
-    setHidden(key, true).then(
-      () => setNotice(""),
-      () => setNotice("That picture is hidden for now, but it couldn’t be saved. Try hiding it again after a reload."),
-    );
-  }, []);
-
-  const show = useCallback((key: string) => {
-    setHidden(key, false).then(
-      () => {
-        setHiddenSet((current) => current && new Set([...current].filter((other) => other !== key)));
-        setNotice("That picture can come back after the next update, if it still passes the checks.");
-      },
-      () => setNotice("That couldn’t be saved, so the picture is still hidden."),
-    );
-  }, []);
 
   const pictures = useMemo(
     () => ({ pictures: settings.pictures, hidden, hide, show }),
@@ -109,12 +102,18 @@ export function App() {
         </nav>
       </header>
       <main>
-        <p className="notice" role="status">
-          {notice}
-        </p>
+        <div className="notices" role="status">
+          {notice && <p>{notice}</p>}
+          {unsaved > 0 && (
+            <p>
+              {unsaved === 1 ? "1 picture is" : `${unsaved} pictures are`} hidden on this device only, until it can be
+              saved. The site tries again each time you come back to it.
+            </p>
+          )}
+        </div>
         {page === "now" && <FreeNow games={games} now={now} />}
         {page === "new" && <NewOnSteam games={games} now={now} settings={settings} change={change} />}
-        {page === "mine" && <Mine library={library} />}
+        {page === "mine" && <Mine library={library} now={now} />}
         {page === "settings" && (
           <SettingsPage
             settings={settings}
@@ -137,11 +136,26 @@ function titlesOf(games: Loaded<GamesList>, library: Loaded<LibraryList>): Map<s
 }
 
 /** Loading, failed and not-collected-yet all look the same on every page. */
-function WhenReady<T>({ loaded, children }: { loaded: Loaded<T>; children: (list: T) => ReactNode }) {
+function WhenReady<T extends { generated: number }>({
+  loaded,
+  now,
+  children,
+}: {
+  loaded: Loaded<T>;
+  now: number;
+  children: (list: T) => ReactNode;
+}) {
+  const pictures = usePictures();
   if (loaded.state === "loading") return <p className="empty">Loading…</p>;
   if (loaded.state === "failed") return <p className="empty">This list couldn’t be loaded. Reload to try again.</p>;
   if (!loaded.list) return <p className="empty">Nothing has been collected yet. The first update fills this page.</p>;
-  return children(loaded.list);
+  // Labels change, so pictures that nobody has checked for a week aren't shown.
+  const recent = now - loaded.list.generated < PICTURES_LAST;
+  return (
+    <PicturesContext value={{ ...pictures, pictures: pictures.pictures && recent }}>
+      {children(loaded.list)}
+    </PicturesContext>
+  );
 }
 
 function Freshness({ list, now }: { list: GamesList; now: number }) {
@@ -163,7 +177,7 @@ function Freshness({ list, now }: { list: GamesList; now: number }) {
 
 function FreeNow({ games, now }: { games: Loaded<GamesList>; now: number }) {
   return (
-    <WhenReady loaded={games}>
+    <WhenReady loaded={games} now={now}>
       {(list) => {
         const current = list.giveaways.filter((game) => !game.ends || game.ends > now);
         return (
@@ -214,7 +228,7 @@ function MoreButton({ left, more }: { left: number; more: () => void }) {
 function NewOnSteam({ games, now, settings, change }: { games: Loaded<GamesList>; now: number } & SettingsProps) {
   const [count, setCount] = useState(PAGE_SIZE);
   return (
-    <WhenReady loaded={games}>
+    <WhenReady loaded={games} now={now}>
       {(list) => {
         const shown = list.newOnSteam.filter((game) => passesFilters(game, settings));
         return (
@@ -272,12 +286,12 @@ export function inOrder(games: OwnedGame[], order: Order): OwnedGame[] {
   return games.toSorted((a, b) => by[order](a, b) || a.title.localeCompare(b.title));
 }
 
-function Mine({ library }: { library: Loaded<LibraryList> }) {
+function Mine({ library, now }: { library: Loaded<LibraryList>; now: number }) {
   const [order, setOrder] = useState<Order>("closest");
   const [search, setSearch] = useState("");
   const [count, setCount] = useState(PAGE_SIZE);
   return (
-    <WhenReady loaded={library}>
+    <WhenReady loaded={library} now={now}>
       {(list) => {
         const wanted = search.trim().toLowerCase();
         const shown = inOrder(
@@ -340,7 +354,8 @@ function SettingsPage({
       <Check label="Show pictures on this device" on={settings.pictures} set={(on) => change({ pictures: on })} />
       <p>
         A cover only appears when Steam’s labels, tags, ratings and description for that game are all clean. Everything
-        else gets a plain tile with its name.
+        else gets a plain tile with its name. Nobody looks at the pictures themselves, so a game with the wrong labels
+        can still show one.
       </p>
       <h2>Pictures you’ve hidden</h2>
       {hidden === null && <p>This list couldn’t be read.</p>}

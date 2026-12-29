@@ -1,7 +1,7 @@
 import pytest
 from samples import NOW, Internet, raw_details, raw_item
 
-from portal import config, library, web
+from portal import config, library, steam, web
 
 DAY = 86400
 
@@ -126,3 +126,54 @@ def test_the_last_list_still_respects_a_newly_hidden_picture(internet, run, stor
     internet.down = {"GetOwnedGames"}
     assert run(NOW + DAY)["games"][0]["cover"] is None
     assert not storage.covers()
+
+
+def test_pictures_nobody_has_checked_for_a_week_are_dropped(internet, run, storage):
+    run()
+    assert run(NOW + 6 * DAY, steam_key=None)["games"][0]["cover"]
+    game = run(NOW + 8 * DAY, steam_key=None)["games"][0]
+    assert (game["cover"], game["tileReason"]) == (None, "unknown")
+    assert not storage.covers()
+
+
+def test_no_labels_means_no_new_list(internet, run):
+    internet.down = {"GetItems"}
+    published = run()
+    assert published["games"] == [] and published["message"]
+
+
+def test_one_private_game_does_not_stop_the_rest(internet, run, monkeypatch):
+    real = steam.achievements
+
+    def achievements(key, steam_id, appid):
+        if appid == 2:
+            raise steam.LibraryError(steam.PRIVATE)
+        return real(key, steam_id, appid)
+
+    monkeypatch.setattr(steam, "achievements", achievements)
+    published = run()
+    assert [game["title"] for game in published["games"]] == ["Almost There"]
+    assert (published["message"], published["pending"]) == ("", 1)
+
+
+def test_games_that_always_fail_do_not_hold_up_the_others(internet, run):
+    # Games without this are asked about last.
+    for game in internet.owned:
+        game["has_community_visible_stats"] = False
+    internet.owned += [owned(n, f"Broken {n}") for n in range(101, 112)]
+    internet.down = {f"appid={n}" for n in range(101, 112)}
+    assert run()["games"] == []
+    assert asked(internet) == 10
+    assert [game["title"] for game in run(NOW + DAY)["games"]] == ["Almost There"]
+
+
+def test_recently_played_games_get_their_pictures_first(internet, run, monkeypatch):
+    monkeypatch.setattr(config, "LIBRARY_DETAILS_PER_RUN", 1)
+    internet.owned = [owned(1, "Almost There", NOW - 9 * DAY), owned(4, "Fresh", NOW - DAY)]
+    internet.unlocked = {1: (9, 10), 4: (1, 10)}
+    internet.owned_items.append(raw_item(4, "Fresh"))
+    internet.store_pages[4] = raw_details(4, "Fresh")
+    assert [(game["title"], bool(game["cover"])) for game in run()["games"]] == [
+        ("Fresh", True),
+        ("Almost There", False),
+    ]

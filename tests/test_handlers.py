@@ -99,7 +99,7 @@ def test_the_collector_reads_its_keys_and_picks_the_job(aws, monkeypatch):
     collector.handler({"job": "games"}, None)
     assert calls == [
         {"steam_key": "KEY", "steam_id": "1"},
-        {"steam_key": "KEY", "itad_key": None},
+        {"itad_key": None},
     ]
     for event in (None, {}, {"job": "everything"}):
         with pytest.raises(ValueError):

@@ -18,6 +18,26 @@ async function hash(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const UNSAVED = "games-portal-unsaved";
+
+/** Pictures hidden on this device that AWS hasn't been told about yet. */
+export function loadUnsaved(): Set<string> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(UNSAVED) ?? "[]");
+    return new Set(Array.isArray(saved) ? saved.filter((key) => typeof key === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveUnsaved(keys: ReadonlySet<string>): void {
+  try {
+    localStorage.setItem(UNSAVED, JSON.stringify([...keys]));
+  } catch {
+    // Private windows can refuse to save. The picture still stays hidden until you leave.
+  }
+}
+
 export async function setHidden(key: string, hide: boolean): Promise<Set<string>> {
   const body = JSON.stringify({ key });
   return readList(

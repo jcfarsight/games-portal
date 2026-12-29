@@ -5,14 +5,19 @@ import time
 from . import config, pipeline, safety, steam, web
 
 
+STEAM_SILENT = "Steam didn't answer last night, so this is the list from before."
+
+
 def _due(games, progress, now):
     """Which games to ask about, most useful first."""
     never, played, old = [], [], []
     for game in games:
-        known = progress.get(str(game["appid"]))
-        if known is None:
+        known = progress.get(str(game["appid"])) or {}
+        if "checked" not in known:
+            # One that failed goes to the back, so it can't hold up the others for ever.
             # Games that say they have stats are far likelier to have achievements.
-            never.append((not game.get("has_community_visible_stats"), game["appid"]))
+            no_stats = not game.get("has_community_visible_stats")
+            never.append(((known.get("tried", 0), no_stats), game["appid"]))
         elif (game.get("rtime_last_played") or 0) + 86400 > known["checked"]:
             played.append((known["checked"], game["appid"]))
         elif known["checked"] < now - config.ACHIEVEMENTS_REFRESH_DAYS * 86400:
@@ -24,21 +29,27 @@ def refresh_progress(games, progress, now, key, steam_id, *, clock=time.monotoni
     """Ask Steam about the games that need it, within this run's limits."""
     owned = {str(game["appid"]) for game in games}
     progress = {appid: known for appid, known in progress.items() if appid in owned}
-    started, failures = clock(), 0
+    started, failures, private = clock(), 0, 0
     for appid in _due(games, progress, now)[: config.ACHIEVEMENTS_PER_RUN]:
         if clock() - started > config.ACHIEVEMENTS_SECONDS:
             break
         try:
             unlocked, total = steam.achievements(key, steam_id, appid)
-        except web.FetchError as error:
+        except (web.FetchError, steam.LibraryError) as error:
             pipeline.log(f"achievements for {appid}: {error}")
+            progress[str(appid)] = {**progress.get(str(appid), {}), "tried": now}
+            private += isinstance(error, steam.LibraryError)
             failures += 1
             if failures == 10:
-                pipeline.log("Steam isn't answering, so the rest wait for the next run")
+                pipeline.log("Ten failures in a row, so the rest wait for the next run")
                 break
             continue
         failures = 0
         progress[str(appid)] = {"unlocked": unlocked, "total": total, "checked": now}
+    # Steam says "private" for one game marked private as well as for a whole profile.
+    # It's only the profile when no game has ever answered.
+    if private and not any("checked" in known for known in progress.values()):
+        raise steam.LibraryError(steam.PRIVATE)
     return progress
 
 
@@ -46,6 +57,12 @@ def _publish_problem(storage, now, message):
     """Say what's wrong, and keep showing the last good list."""
     used = pipeline.read_notes(storage, "library").get("covers") or {}
     previous = storage.read_published("library") or {}
+    games = previous.get("games") or []
+    if now - previous.get("generated", 0) > config.DETAILS_MAX_AGE_HOURS * 3600:
+        # Nobody has checked these pictures for too long.
+        for game in games:
+            if game.get("cover"):
+                game["cover"], game["tileReason"] = None, safety.UNKNOWN
     pipeline.publish(
         storage,
         "library",
@@ -55,7 +72,7 @@ def _publish_problem(storage, now, message):
             "checked": now,
             "message": message,
             "pending": previous.get("pending", 0),
-            "games": previous.get("games") or [],
+            "games": games,
         },
         {known.get("name") for known in used.values()},
     )
@@ -76,24 +93,31 @@ def run(storage, now, *, steam_key=None, steam_id=None, pause=time.sleep):
         return _publish_problem(storage, now, str(error))
     except web.FetchError as error:
         pipeline.log(f"library: {error}")
-        return _publish_problem(storage, now, "Steam didn't answer last night.")
+        return _publish_problem(storage, now, STEAM_SILENT)
 
     owned = {game["appid"]: game for game in games}
     unfinished = [
         appid
         for appid in owned
-        if (known := progress.get(str(appid))) and known["unlocked"] < known["total"]
+        if (known := progress.get(str(appid), {})) and known.get("unlocked", 0) < known.get("total", 0)
     ]
     # Recently played games get their pictures looked up first.
     unfinished.sort(key=lambda appid: (-(owned[appid].get("rtime_last_played") or 0), appid))
     try:
-        current = steam.items(unfinished, steam_key)
+        current = steam.items(unfinished)
     except web.FetchError as error:
+        # Without labels, an adult game couldn't be left out.
         pipeline.log(f"labels: {error}")
-        current = {}
+        return _publish_problem(storage, now, STEAM_SILENT)
     details = pipeline.refresh_details(
-        unfinished, saved.get("details") or {}, now, refresh_hours=72, pause=pause
+        unfinished,
+        saved.get("details") or {},
+        now,
+        limit=config.LIBRARY_DETAILS_PER_RUN,
+        refresh_hours=72,
+        pause=pause,
     )
+    tag_names = pipeline.read_tag_names(saved)
     cover_store = pipeline.Covers(storage, storage.hidden(), saved.get("covers") or {})
 
     entries = []
@@ -108,8 +132,10 @@ def run(storage, now, *, steam_key=None, steam_id=None, pause=time.sleep):
             labels=frozenset(),
             tags=(),
         )
-        decision = safety.judge(item, found)
-        if safety.DROP in (decision.verdict, safety.judge(shown, None).verdict):
+        decision = pipeline.decide(item, shown, found, tag_names)
+        if decision.reason == safety.MATURE:
+            cover_store.refused.add(appid)
+        if decision.verdict == safety.DROP:
             continue
         known = progress[str(appid)]
         entries.append(
@@ -118,7 +144,7 @@ def run(storage, now, *, steam_key=None, steam_id=None, pause=time.sleep):
                 found,
                 decision,
                 cover_store,
-                {},
+                tag_names,
                 unlocked=known["unlocked"],
                 total=known["total"],
                 hours=round((owned[appid].get("playtime_forever") or 0) / 60, 1),
@@ -126,7 +152,7 @@ def run(storage, now, *, steam_key=None, steam_id=None, pause=time.sleep):
             )
         )
 
-    pending = sum(1 for appid in owned if str(appid) not in progress)
+    pending = sum(1 for appid in owned if "checked" not in progress.get(str(appid), {}))
     storage.write_state(
         "library",
         {
@@ -134,6 +160,7 @@ def run(storage, now, *, steam_key=None, steam_id=None, pause=time.sleep):
             "progress": progress,
             "details": details,
             "covers": cover_store.used,
+            "tagNames": tag_names,
         },
     )
     pipeline.publish(
@@ -148,5 +175,6 @@ def run(storage, now, *, steam_key=None, steam_id=None, pause=time.sleep):
             "games": entries,
         },
         cover_store.touched,
+        cover_store.refused,
     )
     return {"games": len(entries), "pending": pending}

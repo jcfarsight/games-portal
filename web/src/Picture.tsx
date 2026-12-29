@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { coverAddress, type Game } from "./data";
 import { usePictures } from "./pictures";
 import { TILE_WORDS, tileHue } from "./words";
@@ -7,7 +7,14 @@ import { TILE_WORDS, tileHue } from "./words";
 export function Picture({ game }: { game: Game }) {
   const pictures = usePictures();
   const [broken, setBroken] = useState<string | null>(null);
+  const allowAgain = useRef<HTMLButtonElement>(null);
+  const [justHidden, setJustHidden] = useState(false);
   const address = coverAddress(game, pictures);
+
+  // The button that was pressed has gone, so keyboards carry on from the one in its place.
+  useEffect(() => {
+    if (justHidden) allowAgain.current?.focus();
+  }, [justHidden]);
 
   if (address && broken !== address) {
     return (
@@ -17,7 +24,10 @@ export function Picture({ game }: { game: Game }) {
           type="button"
           className="hide"
           aria-label={`Hide the picture for ${game.title}`}
-          onClick={() => pictures.hide(game.pictureKey)}
+          onClick={() => {
+            setJustHidden(true);
+            pictures.hide(game.pictureKey);
+          }}
         >
           Hide this
         </button>
@@ -37,8 +47,12 @@ export function Picture({ game }: { game: Game }) {
         <button
           type="button"
           className="hide"
+          ref={allowAgain}
           aria-label={`Allow the picture for ${game.title} again`}
-          onClick={() => pictures.show(game.pictureKey)}
+          onClick={() => {
+            setJustHidden(false);
+            pictures.show(game.pictureKey);
+          }}
         >
           Allow again
         </button>

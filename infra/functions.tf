@@ -65,8 +65,8 @@ locals {
     }
   }
 
-  # New Zealand time. Epic changes its free games at 5 AM in summer and 4 AM in
-  # winter, so the first run of the day is just after that.
+  # New Zealand time. Epic changes its free games at about 5 AM in summer, and earlier
+  # in winter, so the first run of the day comes after that.
   schedules = {
     games   = "cron(20 5,11,17,23 * * ? *)"
     library = "cron(0 2 * * ? *)"

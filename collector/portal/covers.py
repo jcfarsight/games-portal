@@ -14,6 +14,9 @@ from . import config, web
 # one is called with (picture bytes, appid) and must return exactly True to pass.
 # An error counts as a fail. The list is empty for now, by choice: labels and tags
 # decide.
+#
+# Adding, removing or renaming a check makes every cover go through the checks again.
+# If you change how strict one is, rename it, so that old covers don't slip past.
 PICTURE_CHECKS = []
 
 FOLDER = "covers/"
@@ -21,6 +24,16 @@ FOLDER = "covers/"
 
 class CoverRefused(Exception):
     pass
+
+
+def check_names():
+    return [f"{check.__module__}.{check.__qualname__}" for check in PICTURE_CHECKS]
+
+
+def appid_of(name):
+    """The game a saved cover belongs to, from its file name."""
+    appid = name.split("-")[0]
+    return int(appid) if appid.isdigit() else 0
 
 
 def _extension(data):

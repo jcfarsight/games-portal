@@ -11,6 +11,8 @@ NEW_LIMIT = 600
 # makes fewer than that and leaves the rest for the next run.
 DETAILS_PER_RUN = 150
 DETAILS_PAUSE_SECONDS = 1.6
+# The nightly job has no other run to share Steam's limit with, so it does more.
+LIBRARY_DETAILS_PER_RUN = 250
 DETAILS_REFRESH_HOURS = 24
 # Labels older than this no longer count. The picture becomes a plain tile.
 DETAILS_MAX_AGE_HOURS = 7 * 24
@@ -24,8 +26,11 @@ POST_MAX_AGE_HOURS = 72
 
 ACHIEVEMENTS_PER_RUN = 800
 ACHIEVEMENTS_REFRESH_DAYS = 30
-# The nightly job may run for 15 minutes in all, and pictures need some of that.
-ACHIEVEMENTS_SECONDS = 420
+
+# AWS stops a run after 15 minutes. These keep each stage well inside that.
+ACHIEVEMENTS_SECONDS = 180
+DETAILS_SECONDS = 420
+COVERS_SECONDS = 120
 
 MAX_COVER_BYTES = 3 * 1024 * 1024
 
@@ -52,6 +57,9 @@ TILE_TAGS = frozenset(
         12095,  # Sexual Content
         40500,  # Sexual Themes
         4085,  # Anime
+        24904,  # NSFW
+        5611,  # Mature
+        65443,  # Adult Content
         9551,  # Dating Sim
         31579,  # Otome
         4345,  # Gore

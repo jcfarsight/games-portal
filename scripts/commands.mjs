@@ -10,7 +10,10 @@ function start(command, args, options) {
   // On Windows npm is a script and not a program, so it needs a shell. The words
   // passed to it are all fixed, never typed in.
   const shell = process.platform === "win32" && command === "npm";
-  const result = spawnSync(command, args, { cwd: ROOT, env, shell, ...options });
+  const settings = { cwd: ROOT, env, shell, ...options };
+  const result = shell
+    ? spawnSync([command, ...args].join(" "), settings)
+    : spawnSync(command, args, settings);
   if (result.error?.code === "ENOENT") stop(`${command} isn't installed, or this window can't find it.`);
   if (result.error) stop(`${command} couldn't start: ${result.error.message}`);
   return result;

@@ -47,7 +47,7 @@ def test_an_add_on_never_matches_a_game():
 
 def test_a_linked_steam_page_counts_only_if_the_name_agrees(monkeypatch):
     linked = {5: steam.parse_item(raw_item(5, "Paper Trains"))}
-    monkeypatch.setattr(steam, "items", lambda ids, key: linked)
-    monkeypatch.setattr(steam, "search", lambda title, key: [])
+    monkeypatch.setattr(steam, "items", lambda ids: linked)
+    monkeypatch.setattr(steam, "search", lambda title: [])
     assert matching.find("Paper Trains", [5]).appid == 5
     assert matching.find("Something Else", [5]) is None

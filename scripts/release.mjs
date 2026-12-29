@@ -58,4 +58,5 @@ rmSync(folder, { recursive: true });
 
 console.log(`
 Live at ${address.value}
-The lists fill in over the next few minutes. Pictures arrive a little at a time over the first day.`);
+The lists fill in over the next few minutes. Pictures arrive a little at a time, over the
+first day for free games and the first few nights for your own.`);

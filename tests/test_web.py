@@ -1,5 +1,6 @@
 import io
 import urllib.error
+import urllib.request
 
 import pytest
 
@@ -26,9 +27,25 @@ def test_only_known_sites_are_asked(url, fine):
     assert web.allowed(url) is fine
 
 
-def test_a_redirect_is_an_error():
-    handler = web._NoRedirect()
-    assert handler.redirect_request(None, None, 302, "", {}, "https://example.com") is None
+def test_a_redirect_is_never_followed():
+    followers = [
+        handler
+        for handler in web._opener.handlers
+        if isinstance(handler, urllib.request.HTTPRedirectHandler)
+    ]
+    assert [type(handler) for handler in followers] == [web._NoRedirect]
+    assert followers[0].redirect_request(None, None, 302, "", {}, "https://example.com") is None
+
+
+def test_a_key_with_a_line_break_in_it_stays_out_of_the_error():
+    opener = urllib.request.build_opener(web._NoRedirect)
+    web_open, web._opener.open = web._opener.open, opener.open
+    try:
+        with pytest.raises(web.FetchError) as error:
+            web.get_bytes("https://api.isthereanydeal.com/x", headers={"ITAD-API-Key": "A\nSECRET"})
+    finally:
+        web._opener.open = web_open
+    assert "SECRET" not in str(error.value)
 
 
 def answer_with(monkeypatch, *answers):

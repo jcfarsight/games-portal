@@ -18,20 +18,36 @@ DROP = "drop"  # don't list the game at all
 MATURE = "mature"
 UNKNOWN = "unknown"
 
-# Whole words, so that "Sussex" and "sextant" are left alone.
+# Whole words, so that "Sussex" and "sextant" are left alone. Hyphens and underscores
+# have become spaces by the time these are used.
 _ADULT_TITLE = re.compile(
-    r"\b(?:hentai|porn\w*|xxx|nsfw|sex|sexy|sexual\w*|erotic\w*|eroge|nudes?|nudity|futanari|milfs?|bdsm)\b"
+    r"\b(?:hentai|porn\w*|xxx|nsfw|sex|sexy|sexiest|sexual\w*|erotic\w*|erog[ea]\w*|nudes?|nudity|nudists?"
+    r"|futanari|milfs?|bdsm)\b"
 )
 _ADULT_WORDS = re.compile(
-    r"\b(?:hentai|porn\w*|xxx|nsfw|r-?18|sex|sexy|sexual\w*|sexy\w*|erotic\w*|eroge|nude\w*|nudity|naked"
-    r"|futanari|milfs?|bdsm|kink\w*|fetish\w*|lewd\w*|ecchi|waifus?|harems?|boobs?|busty|breasts?|topless"
-    r"|undress\w*|strip(?:per|pers|tease|ping)|lingerie|bikinis?|seduc\w*|sensual\w*|succub\w*|uncensored"
-    r"|adults? only|18\s?\+|suggestive|fan ?service|orgy|orgies|brothel\w*|prostitut\w*)(?!\w)"
+    r"\b(?:hentai|porn\w*|xxx|nsfw|r ?18|sex|sexy\w*|sexier|sexiest|sexual\w*|erotic\w*|erog[ea]\w*"
+    r"|nude\w*|nudi\w*|naked|futanari|milfs?|bdsm|bondage|kink\w*|fetish\w*|lewd\w*|ecchi|yaoi|yuri"
+    r"|waifus?|harems?|boobs?|busty|breasts?|tits|topless|undress\w*|strip(?:per|pers|tease|ping)"
+    r"|strip (?:poker|tease|club)\w*|lingerie|panties|bikinis?|seduc\w*|sensual\w*|succub\w*"
+    r"|uncensored|horny|orgasm\w*|masturbat\w*|suggestive|fan ?service|orgy|orgies|brothel\w*"
+    r"|prostitut\w*|adults? (?:only|games?|content|themes?|material)|for adults|mature (?:content|themes?)"
+    r"|18 ?(?:\+|plus\b))(?!\w)|\+ ?18\b"
 )
 # The same idea in scripts that don't put spaces between words.
 _ADULT_CJK = re.compile("エロ|アダルト|ヌード|巨乳|裸|18禁|成人向|成人游|色情|情色|야한|성인용")
 # Rating boards write in several languages.
-_ADULT_RATING = re.compile(r"sex|nud|nackt|erot|porn|desnud|genital", re.IGNORECASE)
+_ADULT_RATING = re.compile(r"sex|nud|nackt|erot|porn|desnud|genital|undress|性|セク|裸")
+# The highest ratings of boards that use letters. Those with a number are read as one.
+_ADULT_GRADES = {
+    "esrb": {"m", "ao"},
+    "cero": {"d", "z"},
+    "oflc": {"x", "rc"},
+    "steam_australia": {"x", "rc"},
+    "nzoflc": {"objectionable"},
+}
+
+# Cyrillic and Greek letters that look like Latin ones.
+_LOOKALIKES = str.maketrans("аеорсухіѕјοαε", "aeopcyxisjoae")
 
 _INVISIBLE = {"Cf", "Mn", "Cc"}
 
@@ -52,13 +68,20 @@ def plain(text):
     ).casefold()
 
 
+def _spellings(text):
+    """The text as written, and as it looks."""
+    text = re.sub(r"[_\-‐‑‒–—]+", " ", plain(text))
+    return text, text.translate(_LOOKALIKES)
+
+
 def adult_title(text):
-    return bool(_ADULT_TITLE.search(plain(text)))
+    return any(_ADULT_TITLE.search(spelling) for spelling in _spellings(text))
 
 
 def adult_words(text):
-    text = plain(text)
-    return bool(_ADULT_WORDS.search(text) or _ADULT_CJK.search(unicodedata.normalize("NFC", text)))
+    if any(_ADULT_WORDS.search(spelling) for spelling in _spellings(text)):
+        return True
+    return bool(_ADULT_CJK.search(unicodedata.normalize("NFKC", str(text or ""))))
 
 
 def age(value):
@@ -73,56 +96,75 @@ def age(value):
         return None
 
 
-def _ratings_are_clean(ratings):
-    for rating in ratings.values():
-        if not isinstance(rating, dict):
-            return False
-        if _ADULT_RATING.search(str(rating.get("descriptors") or "")):
-            return False
-        if str(rating.get("banned") or "0") not in ("0", "false"):
-            return False
-        # Steam works some ratings out itself from a questionnaire, and marks a
-        # cartoon tower defence game as 18. Those ages are skipped. Their reasons,
-        # checked above, still count.
-        if str(rating.get("rating_generated") or "0") == "1":
-            continue
-        limit = age(rating.get("required_age", 0))
-        if limit is None or limit >= config.ADULT_AGE:
-            return False
-    return True
+def _rating_is_clean(board, rating):
+    if not isinstance(rating, dict):
+        return False
+    reasons = str(rating.get("descriptors") or "")
+    if _ADULT_RATING.search(plain(reasons)) or adult_words(reasons):
+        return False
+    if str(rating.get("banned") or "0") not in ("0", "false"):
+        return False
+    # Steam works some ratings out itself from a questionnaire, and marks a cartoon
+    # tower defence game as 18. Those ages are skipped. Their reasons, checked above,
+    # still count.
+    if str(rating.get("rating_generated") or "0") == "1":
+        return True
+    limit = age(rating.get("required_age") or 0)
+    if limit is None or limit >= config.ADULT_AGE:
+        return False
+    grade = plain(rating.get("rating")).strip()
+    if grade in _ADULT_GRADES.get(board, ()):
+        return False
+    return not any(int(number) >= config.ADULT_AGE for number in re.findall(r"\d+", grade))
 
 
-def judge(item, details):
-    """item: what the Web API says. details: what the store page says, or None."""
-    if item is None:
-        return Decision(TILE, UNKNOWN)
+def _tag_names_are_clean(tags, tag_names):
+    names = [tag_names.get(tag, "") for tag in tags]
+    return not any(adult_words(name) or plain(name).strip() == "mature" for name in names)
 
-    labels = set(item.labels)
-    if details is not None and details.labels is not None:
-        labels.update(label for label in details.labels if isinstance(label, int))
-    if labels & config.DROP_LABELS or set(item.tags) & config.DROP_TAGS or adult_title(item.name):
+
+def judge(item, details, tag_names):
+    """item: what the Web API says now, or None. details: what the store page says, or None.
+
+    tag_names: {tag number: name}, a second look at tags in case a number changes.
+    """
+    labels, tags, names = set(), set(), []
+    if item is not None:
+        labels.update(item.labels)
+        tags.update(item.tags)
+        names.append(item.name)
+    if details is not None:
+        labels.update(label for label in details.labels or () if isinstance(label, int))
+        names.append(details.name)
+    if labels & config.DROP_LABELS or tags & config.DROP_TAGS or any(map(adult_title, names)):
         return Decision(DROP, MATURE)
 
     # A label that isn't on the allowed list counts, even one Steam adds later.
     if labels - config.PICTURE_LABELS:
         return Decision(TILE, MATURE)
-    if set(item.tags) & config.TILE_TAGS:
+    if tags & config.TILE_TAGS or not _tag_names_are_clean(tags, tag_names):
         return Decision(TILE, MATURE)
 
-    texts = [item.name, item.description]
+    texts = list(names)
+    if item is not None:
+        texts.append(item.description)
     if details is not None:
-        texts += [details.name, details.description, details.notes]
-    if any(adult_words(text) for text in texts):
+        texts += [details.description, details.notes]
+    if any(map(adult_words, texts)):
         return Decision(TILE, MATURE)
 
-    if details is None or details.labels is None or details.appid != item.appid or not item.tags:
-        return Decision(TILE, UNKNOWN)
-    if not all(isinstance(label, int) and not isinstance(label, bool) for label in details.labels):
-        return Decision(TILE, UNKNOWN)
+    if details is not None:
+        limit = age(details.required_age)
+        if limit is not None and limit >= config.ADULT_AGE:
+            return Decision(TILE, MATURE)
+        if not all(_rating_is_clean(board, rating) for board, rating in details.ratings.items()):
+            return Decision(TILE, MATURE)
 
-    limit = age(details.required_age)
-    if limit is None:
+    # No warnings. That only counts if everything that could have warned was there.
+    if item is None or details is None or details.appid != item.appid:
         return Decision(TILE, UNKNOWN)
-    if limit >= config.ADULT_AGE or not _ratings_are_clean(details.ratings):
-        return Decision(TILE, MATURE)
+    if not item.tags or not tag_names or age(details.required_age) is None:
+        return Decision(TILE, UNKNOWN)
+    if details.labels is None or not all(type(label) is int for label in details.labels):
+        return Decision(TILE, UNKNOWN)
     return Decision(PICTURE)

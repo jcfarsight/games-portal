@@ -90,11 +90,67 @@ it("hides the same picture on every page", async () => {
   expect(pictures()).toEqual([]);
 });
 
-it("keeps a picture hidden even when AWS can't be told", async () => {
+it("keeps a picture hidden when AWS can't be told, says so, and tries again on the next visit", async () => {
   answers["/api/hide"] = { status: 500 };
   await open();
   fireEvent.click(screen.getByRole("button", { name: "Hide the picture for Paper Trains" }));
-  await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/couldn’t be saved/));
+  await waitFor(() => expect(sent.at(-1)!.url).toBe("/api/hide"));
+  expect(screen.getByRole("status").textContent).toMatch(/1 picture is hidden on this device only/);
+  cleanup();
+
+  await open();
+  expect(pictures()).toEqual([]);
+  cleanup();
+
+  answers["/api/hide"] = { body: { hidden: ["steam-10"] } };
+  await open();
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
+  expect(pictures()).toEqual([]);
+  cleanup();
+  sent = [];
+  await open();
+  expect(sent.map((one) => one.url)).not.toContain("/api/hide");
+});
+
+it("doesn't let one saved picture cover up another that failed", async () => {
+  const other = game({
+    id: "steam-11",
+    pictureKey: "steam-11",
+    title: "Harbour Lights",
+    cover: "covers/11-0123456789abcdef.jpg",
+    ends: NOW + 86400,
+  });
+  answers["/data/games.json"] = { body: gamesList({ giveaways: [game({ ends: NOW + 86400 }), other] }) };
+  answers["/api/hide"] = { status: 500 };
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Hide the picture for Paper Trains" }));
+  await waitFor(() => expect(sent.at(-1)!.url).toBe("/api/hide"));
+  answers["/api/hide"] = { body: { hidden: ["steam-11"] } };
+  fireEvent.click(screen.getByRole("button", { name: "Hide the picture for Harbour Lights" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/1 picture is hidden/));
+  expect(pictures()).toEqual([]);
+});
+
+it("catches up with other devices when you come back to the page", async () => {
+  await open();
+  expect(pictures()).toHaveLength(1);
+  answers["/api/hidden"] = { body: { hidden: ["steam-10"] } };
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(pictures()).toEqual([]));
+});
+
+it("moves the keyboard to the button that takes Hide this's place", async () => {
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Hide the picture for Paper Trains" }));
+  expect(document.activeElement?.textContent).toBe("Allow again");
+});
+
+it("shows no pictures from a list nobody has updated for a week", async () => {
+  answers["/data/games.json"] = {
+    body: gamesList({ generated: NOW - 8 * 86400, giveaways: [game({ ends: NOW + 86400 })] }),
+  };
+  await open();
+  expect(screen.getByRole("link", { name: "Paper Trains" })).toBeTruthy();
   expect(pictures()).toEqual([]);
 });
 
