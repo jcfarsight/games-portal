@@ -99,7 +99,7 @@ Steam's lists work without the key. Only the achievements page needs it.
 - GOG has no list of its own. Its giveaways come from the public feeds of two Steam groups, which
   give no end date, so they are shown for three days after they're posted.
 - Amazon's free games are a link for now. IsThereAnyDeal lists them and GOG's, but isn't giving
-  out new keys until some time in 2027. The code for it is in `collector/portal/stores.py` and has
+  out new keys until early 2027. The code for it is in `collector/portal/stores.py` and has
   only been tested against its documentation. It switches on when there is a key at
   `/games-portal/itad-key` in AWS Parameter Store.
 
