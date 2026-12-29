@@ -76,6 +76,13 @@ def test_no_picture_when_the_tag_names_are_unknown():
         "Hentai_Girls",
         "Ѕех Quest",  # the first word is in Cyrillic letters
         "Sex-Quest",
+        "Hentai™ Puzzle",
+        "Sex™",
+        "Hentai2",
+        "Hentai3D",
+        "Sexbot Factory",
+        "Boobies!",
+        "Ahegao Girls",
     ],
 )
 def test_adult_titles_are_never_listed(title):
@@ -137,7 +144,7 @@ def test_adult_words_in_a_description_mean_a_tile(words):
     assert judge(item(), notes) == Decision(TILE, MATURE)
 
 
-@pytest.mark.parametrize("words", ["Tanks and trains", "Mature forests", "R 1800 engine", "Over 180 levels", "Strip mining"])
+@pytest.mark.parametrize("words", ["Tanks and trains", "Mature forests", "R 1800 engine", "Over 180 levels", "Strip mining", "Fun for adults and kids", "118+ levels"])
 def test_ordinary_descriptions_are_fine(words):
     assert judge(item(basic_info={"short_description": words}), details()).verdict == PICTURE
 

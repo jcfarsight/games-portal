@@ -30,8 +30,12 @@ export function loadUnsaved(): Set<string> {
   }
 }
 
-export function saveUnsaved(keys: ReadonlySet<string>): void {
+/** Changes one entry and keeps the rest, because another tab may have added to the list. */
+export function noteUnsaved(key: string, unsaved: boolean): void {
   try {
+    const keys = loadUnsaved();
+    if (unsaved) keys.add(key);
+    else keys.delete(key);
     localStorage.setItem(UNSAVED, JSON.stringify([...keys]));
   } catch {
     // Private windows can refuse to save. The picture still stays hidden until you leave.

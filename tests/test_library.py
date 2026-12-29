@@ -1,7 +1,7 @@
 import pytest
 from samples import NOW, Internet, raw_details, raw_item
 
-from portal import config, library, steam, web
+from portal import config, library, pipeline, steam, web
 
 DAY = 86400
 
@@ -153,7 +153,7 @@ def test_one_private_game_does_not_stop_the_rest(internet, run, monkeypatch):
     monkeypatch.setattr(steam, "achievements", achievements)
     published = run()
     assert [game["title"] for game in published["games"]] == ["Almost There"]
-    assert (published["message"], published["pending"]) == ("", 1)
+    assert (published["message"], published["pending"]) == ("", 0)
 
 
 def test_games_that_always_fail_do_not_hold_up_the_others(internet, run):
@@ -177,3 +177,29 @@ def test_recently_played_games_get_their_pictures_first(internet, run, monkeypat
         ("Fresh", True),
         ("Almost There", False),
     ]
+
+
+def test_ten_private_games_do_not_stop_the_rest(internet, run, monkeypatch):
+    private = range(101, 113)
+    internet.owned += [owned(n, f"Private {n}") for n in private]
+    real = steam.achievements
+
+    def achievements(key, steam_id, appid):
+        if appid in private:
+            raise steam.LibraryError(steam.PRIVATE)
+        return real(key, steam_id, appid)
+
+    monkeypatch.setattr(steam, "achievements", achievements)
+    assert run()["pending"] == 0
+    internet.owned[0]["rtime_last_played"] = NOW + DAY
+    internet.unlocked[1] = (8, 10)
+    assert run(NOW + 2 * DAY)["games"][0]["unlocked"] == 8
+
+
+def test_a_warning_the_other_job_found_counts_here_too(internet, run, storage):
+    assert run()["games"][0]["cover"]
+    notes = storage.read_state("library")
+    found = {**notes["details"]["1"], "checked": NOW + DAY // 2, "required_age": 18}
+    storage.write_state("games", {"version": pipeline.STATE_VERSION, "details": {"1": found}})
+    game = run(NOW + DAY)["games"][0]
+    assert (game["cover"], game["tileReason"]) == (None, "mature")

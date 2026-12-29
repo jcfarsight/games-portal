@@ -26,7 +26,8 @@ checks. The browser is told to refuse pictures from anywhere else.
 
 A tile shows the name, ratings and links, without the description.
 
-Labels and tags are read again on every run, and store pages about once a day. If Steam's
+Labels and tags are read again on every run. Store pages are read again about once a day for
+free games, and every few days for owned ones. If Steam's
 store pages stop answering, the last good answer counts for seven days, and then the cover
 goes.
 
@@ -47,8 +48,8 @@ What this can't do:
 
 To change it:
 
-- To loosen the labels, for example to show covers of violent games, change `PICTURE_LABELS`
-  in `collector/portal/config.py`.
+- To show covers of violent games, change `PICTURE_LABELS` in `collector/portal/config.py` and
+  take the violent tags out of `TILE_TAGS` below it.
 - To look at the pictures themselves, for example with Amazon Rekognition, add a check to
   `PICTURE_CHECKS` in `collector/portal/covers.py`. Covers that are already saved go through it
   too.

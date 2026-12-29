@@ -18,20 +18,24 @@ DROP = "drop"  # don't list the game at all
 MATURE = "mature"
 UNKNOWN = "unknown"
 
-# Whole words, so that "Sussex" and "sextant" are left alone. Hyphens and underscores
-# have become spaces by the time these are used.
+# Whole words, so that "Sussex" and "sextant" are left alone. Only a letter carries a word
+# on, so "Hentai2" counts. Hyphens and underscores have become spaces by then.
+_START, _END = r"(?<![^\W\d_])", r"(?![^\W\d_])"
 _ADULT_TITLE = re.compile(
-    r"\b(?:hentai|porn\w*|xxx|nsfw|sex|sexy|sexiest|sexual\w*|erotic\w*|erog[ea]\w*|nudes?|nudity|nudists?"
-    r"|futanari|milfs?|bdsm)\b"
+    _START
+    + r"(?:hentai|porn\w*|xxx|nsfw|sex|sexy|sexiest|sexual\w*|sexbots?|sexting|erotic\w*|erog[ea]\w*"
+    r"|nudes?|nudity|nudists?|futanari|ahegao|oppai|boobs?|boobies|milfs?|bdsm)" + _END
 )
 _ADULT_WORDS = re.compile(
-    r"\b(?:hentai|porn\w*|xxx|nsfw|r ?18|sex|sexy\w*|sexier|sexiest|sexual\w*|erotic\w*|erog[ea]\w*"
-    r"|nude\w*|nudi\w*|naked|futanari|milfs?|bdsm|bondage|kink\w*|fetish\w*|lewd\w*|ecchi|yaoi|yuri"
-    r"|waifus?|harems?|boobs?|busty|breasts?|tits|topless|undress\w*|strip(?:per|pers|tease|ping)"
-    r"|strip (?:poker|tease|club)\w*|lingerie|panties|bikinis?|seduc\w*|sensual\w*|succub\w*"
-    r"|uncensored|horny|orgasm\w*|masturbat\w*|suggestive|fan ?service|orgy|orgies|brothel\w*"
-    r"|prostitut\w*|adults? (?:only|games?|content|themes?|material)|for adults|mature (?:content|themes?)"
-    r"|18 ?(?:\+|plus\b))(?!\w)|\+ ?18\b"
+    _START
+    + r"(?:hentai|porn\w*|xxx|nsfw|r ?18(?!\d)|sex|sexy\w*|sexier|sexiest|sexual\w*|sexbots?|sexting"
+    r"|erotic\w*|erog[ea]\w*|nude\w*|nudi\w*|naked|futanari|ahegao|oppai|milfs?|bdsm|bondage|kink\w*"
+    r"|fetish\w*|lewd\w*|ecchi|yaoi|yuri|waifus?|harems?|boob\w*|busty|breasts?|tits|topless"
+    r"|undress\w*|strip(?:per|pers|tease|ping)|strip (?:poker|tease|club)\w*|lingerie|panties|bikinis?"
+    r"|seduc\w*|sensual\w*|succub\w*|uncensored|horny|orgasm\w*|masturbat\w*|suggestive|fan ?service"
+    r"|orgy|orgies|brothel\w*|prostitut\w*|adults? (?:only|games?|content|themes?|material)"
+    r"|for adults(?! (?:and|or) (?:kids|children|teens))|mature (?:content|themes?))" + _END
+    + r"|(?<!\d)18 ?(?:\+|plus\b)|\+ ?18(?!\d)"
 )
 # The same idea in scripts that don't put spaces between words.
 _ADULT_CJK = re.compile("エロ|アダルト|ヌード|巨乳|裸|18禁|成人向|成人游|色情|情色|야한|성인용")
@@ -70,6 +74,8 @@ def plain(text):
 
 def _spellings(text):
     """The text as written, and as it looks."""
+    # Normalising would turn the trademark sign into the letters "tm".
+    text = re.sub("[™®©℠]", " ", str(text or ""))
     text = re.sub(r"[_\-‐‑‒–—]+", " ", plain(text))
     return text, text.translate(_LOOKALIKES)
 

@@ -223,6 +223,20 @@ def test_giving_up_on_covers_when_steams_picture_servers_are_down(internet, run)
     assert sum("steamstatic" in url for url in internet.asked) == 5
 
 
+def test_missing_covers_do_not_hold_up_the_others(internet, run, monkeypatch):
+    internet.newest = [raw_item(n, f"Game {n}") for n in range(1, 11)]
+    internet.store_pages = {n: raw_details(n, f"Game {n}") for n in range(1, 11)}
+    fetch = covers.fetch
+
+    def fetch_(address, appid):
+        if appid <= 6:
+            raise web.FetchError("answered 404", 404)
+        return fetch(address, appid)
+
+    monkeypatch.setattr(covers, "fetch", fetch_)
+    assert sum(bool(game["cover"]) for game in run()["newOnSteam"]) == 4
+
+
 def test_each_stage_stops_before_its_time_runs_out(internet, storage):
     internet.store_pages = {n: raw_details(n) for n in range(1, 4)}
     ticks = iter([0, 0, config.DETAILS_SECONDS + 1])

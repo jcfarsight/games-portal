@@ -47,7 +47,8 @@ DROP_TAGS = frozenset({9130})  # Hentai
 
 # Mature labels a game may carry and still show its cover. None, for now.
 # To let violent but otherwise clean games show their covers, change this to
-# frozenset({VIOLENCE, GENERAL_MATURE}).
+# frozenset({VIOLENCE, GENERAL_MATURE}), and take Gore, Blood and Violent out of
+# TILE_TAGS below.
 PICTURE_LABELS = frozenset()
 
 # Games with these tags are listed by name, with a plain tile and no picture.

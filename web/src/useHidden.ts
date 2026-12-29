@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { getHidden, loadUnsaved, saveUnsaved, setHidden } from "./hidden";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getHidden, loadUnsaved, noteUnsaved, setHidden } from "./hidden";
 
 const without = (keys: ReadonlySet<string>, key: string) => new Set([...keys].filter((one) => one !== key));
 
@@ -16,11 +16,15 @@ export function useHidden(visit: number) {
   const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(loadUnsaved);
   const [message, setMessage] = useState("");
 
-  useEffect(() => saveUnsaved(unsaved), [unsaved]);
+  const waiting = useRef(unsaved);
+  waiting.current = unsaved;
 
   const send = useCallback((key: string) => {
     setHidden(key, true).then(
-      () => setUnsaved((current) => without(current, key)),
+      () => {
+        noteUnsaved(key, false);
+        setUnsaved((current) => without(current, key));
+      },
       () => {},
     );
   }, []);
@@ -33,7 +37,11 @@ export function useHidden(visit: number) {
       },
       () => setUnreadable(true),
     );
-    loadUnsaved().forEach(send);
+    // This page's own, plus any from another tab.
+    const all = new Set([...waiting.current, ...loadUnsaved()]);
+    setMine((current) => new Set([...current, ...all]));
+    setUnsaved(all);
+    all.forEach(send);
   }, [visit, send]);
 
   const hide = useCallback(
@@ -41,6 +49,7 @@ export function useHidden(visit: number) {
       setMine((current) => new Set([...current, key]));
       setUnsaved((current) => new Set([...current, key]));
       setMessage("");
+      noteUnsaved(key, true);
       send(key);
     },
     [send],
@@ -49,6 +58,7 @@ export function useHidden(visit: number) {
   const show = useCallback((key: string) => {
     setHidden(key, false).then(
       () => {
+        noteUnsaved(key, false);
         setSaved((current) => current && without(current, key));
         setMine((current) => without(current, key));
         setUnsaved((current) => without(current, key));

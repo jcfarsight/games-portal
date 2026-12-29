@@ -30,6 +30,10 @@ class FetchError(Exception):
         self.body = body
 
 
+class TooBig(FetchError):
+    pass
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -75,7 +79,7 @@ def get_bytes(url, *, data=None, headers=None, timeout=15, max_bytes=MAX_BODY, a
             with _opener.open(request, timeout=timeout) as response:
                 body = response.read(max_bytes + 1)
             if len(body) > max_bytes:
-                raise FetchError(f"{where} sent more than {max_bytes} bytes")
+                raise TooBig(f"{where} sent more than {max_bytes} bytes")
             return body
         except urllib.error.HTTPError as error:
             status = error.code

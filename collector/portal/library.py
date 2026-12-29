@@ -10,45 +10,55 @@ STEAM_SILENT = "Steam didn't answer last night, so this is the list from before.
 
 def _due(games, progress, now):
     """Which games to ask about, most useful first."""
-    never, played, old = [], [], []
+    never, played, old, failed = [], [], [], []
     for game in games:
         known = progress.get(str(game["appid"])) or {}
-        if "checked" not in known:
-            # One that failed goes to the back, so it can't hold up the others for ever.
+        checked, tried = known.get("checked", 0), known.get("tried", 0)
+        if not checked and not tried:
             # Games that say they have stats are far likelier to have achievements.
-            no_stats = not game.get("has_community_visible_stats")
-            never.append(((known.get("tried", 0), no_stats), game["appid"]))
-        elif (game.get("rtime_last_played") or 0) + 86400 > known["checked"]:
-            played.append((known["checked"], game["appid"]))
-        elif known["checked"] < now - config.ACHIEVEMENTS_REFRESH_DAYS * 86400:
-            old.append((known["checked"], game["appid"]))
-    return [appid for group in (never, played, old) for _, appid in sorted(group)]
+            never.append((not game.get("has_community_visible_stats"), game["appid"]))
+        elif not checked:
+            # These go last, so they can't hold up the others. A private one is only
+            # tried again once a week.
+            if not known.get("private") or tried < now - 7 * 86400:
+                failed.append((tried, game["appid"]))
+        elif (game.get("rtime_last_played") or 0) + 86400 > checked:
+            played.append((checked, game["appid"]))
+        elif checked < now - config.ACHIEVEMENTS_REFRESH_DAYS * 86400:
+            old.append((checked, game["appid"]))
+    return [appid for group in (never, played, old, failed) for _, appid in sorted(group)]
 
 
 def refresh_progress(games, progress, now, key, steam_id, *, clock=time.monotonic):
     """Ask Steam about the games that need it, within this run's limits."""
     owned = {str(game["appid"]) for game in games}
     progress = {appid: known for appid, known in progress.items() if appid in owned}
+    # Steam says "private" for one game marked private as well as for a whole profile.
+    # It's only the profile when no game has ever answered.
+    answered = any("checked" in known for known in progress.values())
     started, failures, private = clock(), 0, 0
     for appid in _due(games, progress, now)[: config.ACHIEVEMENTS_PER_RUN]:
         if clock() - started > config.ACHIEVEMENTS_SECONDS:
             break
         try:
             unlocked, total = steam.achievements(key, steam_id, appid)
-        except (web.FetchError, steam.LibraryError) as error:
+        except steam.LibraryError:
+            progress[str(appid)] = {**progress.get(str(appid), {}), "tried": now, "private": True}
+            private += 1
+            if private == 10 and not answered:
+                break
+            continue
+        except web.FetchError as error:
             pipeline.log(f"achievements for {appid}: {error}")
             progress[str(appid)] = {**progress.get(str(appid), {}), "tried": now}
-            private += isinstance(error, steam.LibraryError)
             failures += 1
             if failures == 10:
                 pipeline.log("Ten failures in a row, so the rest wait for the next run")
                 break
             continue
-        failures = 0
+        failures, answered = 0, True
         progress[str(appid)] = {"unlocked": unlocked, "total": total, "checked": now}
-    # Steam says "private" for one game marked private as well as for a whole profile.
-    # It's only the profile when no game has ever answered.
-    if private and not any("checked" in known for known in progress.values()):
+    if private and not answered:
         raise steam.LibraryError(steam.PRIVATE)
     return progress
 
@@ -111,7 +121,7 @@ def run(storage, now, *, steam_key=None, steam_id=None, pause=time.sleep):
         return _publish_problem(storage, now, STEAM_SILENT)
     details = pipeline.refresh_details(
         unfinished,
-        saved.get("details") or {},
+        pipeline.with_newer_details(saved, storage, "games"),
         now,
         limit=config.LIBRARY_DETAILS_PER_RUN,
         refresh_hours=72,
@@ -152,7 +162,8 @@ def run(storage, now, *, steam_key=None, steam_id=None, pause=time.sleep):
             )
         )
 
-    pending = sum(1 for appid in owned if "checked" not in progress.get(str(appid), {}))
+    waiting = [progress.get(str(appid), {}) for appid in owned]
+    pending = sum(1 for known in waiting if "checked" not in known and "private" not in known)
     storage.write_state(
         "library",
         {

@@ -131,6 +131,31 @@ it("doesn't let one saved picture cover up another that failed", async () => {
   expect(pictures()).toEqual([]);
 });
 
+it("keeps another tab's unsaved choice, and sends it too", async () => {
+  await open();
+  localStorage.setItem("games-portal-unsaved", '["steam-99"]');
+  fireEvent.click(screen.getByRole("button", { name: "Hide the picture for Paper Trains" }));
+  await waitFor(() => expect(localStorage.getItem("games-portal-unsaved")).toBe('["steam-99"]'));
+  sent = [];
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(sent.map((one) => one.init.body)).toContain('{"key":"steam-99"}'));
+  await waitFor(() => expect(localStorage.getItem("games-portal-unsaved")).toBe("[]"));
+});
+
+it("sends an unsaved choice again even when the browser won't store it", async () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("private window");
+  });
+  answers["/api/hide"] = { status: 500 };
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Hide the picture for Paper Trains" }));
+  await waitFor(() => expect(sent.at(-1)!.url).toBe("/api/hide"));
+  answers["/api/hide"] = { body: { hidden: ["steam-10"] } };
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
+  expect(pictures()).toEqual([]);
+});
+
 it("catches up with other devices when you come back to the page", async () => {
   await open();
   expect(pictures()).toHaveLength(1);

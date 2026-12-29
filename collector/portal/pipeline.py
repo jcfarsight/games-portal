@@ -43,6 +43,19 @@ def details_to_state(details, now):
     }
 
 
+def with_newer_details(saved, storage, other_job):
+    """This job's store page notes, or the other job's for a game it looked up later.
+
+    Without this, a cover that one job has just refused could come back from the other's
+    older notes.
+    """
+    details = dict(saved.get("details") or {})
+    for appid, found in (read_notes(storage, other_job).get("details") or {}).items():
+        if found.get("checked", 0) > details.get(appid, {}).get("checked", 0):
+            details[appid] = found
+    return details
+
+
 def details_from_state(appid, saved, now):
     """Saved store details, or None when they are missing or too old to trust."""
     if not saved or saved.get("missing"):
@@ -167,7 +180,9 @@ class Covers:
             self.failures = 0
         except web.FetchError as error:
             log(f"cover for {appid}: {error}")
-            self.failures += 1
+            # A missing or oversized cover is that game's problem, not the server's.
+            if error.status not in (404, 410) and not isinstance(error, web.TooBig):
+                self.failures += 1
             return None, "error"
         except Exception as error:  # any trouble at all means no picture
             log(f"cover for {appid}: {type(error).__name__}")
@@ -341,7 +356,9 @@ def run(storage, now, *, itad_key=None, pause=time.sleep):
     except web.FetchError as error:
         log(f"labels: {error}")
         current = {}
-    details = refresh_details(wanted, saved.get("details") or {}, now, pause=pause)
+    details = refresh_details(
+        wanted, with_newer_details(saved, storage, "library"), now, pause=pause
+    )
     tag_names = read_tag_names(saved)
 
     cover_store = Covers(storage, storage.hidden(), saved.get("covers") or {})
