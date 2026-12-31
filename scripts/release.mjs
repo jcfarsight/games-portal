@@ -37,7 +37,7 @@ if (JSON.parse(readFileSync(note, "utf8")).address !== address.value) {
 
 console.log("\n3 of 3: collecting the games");
 const folder = mkdtempSync(join(tmpdir(), "games-portal-"));
-for (const job of ["games", "library"]) {
+for (const job of ["games", "library", "left"]) {
   const payload = join(folder, `${job}.json`);
   writeFileSync(payload, JSON.stringify({ job }));
   run("aws", [
@@ -49,7 +49,8 @@ rmSync(folder, { recursive: true });
 
 console.log(`
 AWS is up to date. The lists fill in over the next few minutes. Pictures arrive a little at a
-time, over the first day for free games and the first few nights for your own.`);
+time, over the first day for free games and the first few nights for your own. What's left in
+each unfinished game arrives over a night or two.`);
 
 const FILES = ["web/aws.json", "infra/.terraform.lock.hcl"];
 const changed = read("git", ["status", "--porcelain", "--", ...FILES]);

@@ -46,3 +46,9 @@ export function tileHue(title: string): number {
   for (const character of title) sum = (sum * 31 + (character.codePointAt(0) ?? 0)) % 360;
   return sum;
 }
+
+const date = new Intl.DateTimeFormat("en-NZ", { day: "numeric", month: "short", year: "numeric" });
+export const formatDate = (seconds: number) => (Number.isFinite(seconds) ? date.format(seconds * 1000) : "an unknown day");
+
+/** Steam rounds to one decimal place, so 0.0% can still be a few people. */
+export const formatShare = (share: number) => (share < 0.1 ? "Fewer than 0.1%" : `${share.toFixed(1)}%`);

@@ -30,6 +30,11 @@ locals {
         },
         {
           Effect   = "Allow"
+          Action   = "s3:DeleteObject"
+          Resource = ["${aws_s3_bucket.web.arn}/data/left/*"]
+        },
+        {
+          Effect   = "Allow"
           Action   = "ssm:GetParameters"
           Resource = local.key_arns
         },
@@ -61,6 +66,11 @@ locals {
           Action   = "s3:DeleteObject"
           Resource = ["${aws_s3_bucket.web.arn}/covers/*"]
         },
+        {
+          Effect   = "Allow"
+          Action   = "s3:PutObject"
+          Resource = ["${aws_s3_bucket.web.arn}/data/research.json"]
+        },
       ]
     }
   }
@@ -70,6 +80,8 @@ locals {
   schedules = {
     games   = "cron(20 5,11,17,23 * * ? *)"
     library = "cron(0 2 * * ? *)"
+    # Works from the list that library publishes, which takes 15 minutes at most.
+    left = "cron(30 2 * * ? *)"
   }
 }
 
@@ -140,7 +152,7 @@ resource "aws_lambda_function" "function" {
   }
 }
 
-# The Hide this button's address. Only this site's CloudFront may call it.
+# The address behind the page's buttons. Only this site's CloudFront may call it.
 
 resource "aws_lambda_function_url" "api" {
   function_name      = aws_lambda_function.function["api"].function_name

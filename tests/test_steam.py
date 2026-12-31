@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from samples import NOW, Internet, giveaway_item, raw_item
+from samples import NOW, Internet, details, giveaway_item, raw_item
 
 from portal import steam, web
 
@@ -96,6 +96,18 @@ def test_a_store_page_for_another_game_is_refused(internet):
     internet.store_pages = {10: {"steam_appid": 11, "name": "Another"}}
     with pytest.raises(steam.NoStorePage):
         steam.details(10)
+
+
+@pytest.mark.parametrize("sent, noted", [([5, 6], (5, 6)), (None, ()), ("x", ()), ([5, "6"], ())])
+def test_the_dlc_on_a_store_page_is_noted(sent, noted):
+    assert details(dlc=sent).addons == noted
+
+
+def test_odd_percentages_are_a_failure_not_a_label(monkeypatch):
+    for answer in ({}, {"achievementpercentages": {"achievements": [{"name": "A", "percent": "x"}]}}):
+        monkeypatch.setattr(web, "get_json", lambda *args, answer=answer, **options: answer)
+        with pytest.raises(web.FetchError):
+            steam.shares(10)
 
 
 def test_achievements(internet):

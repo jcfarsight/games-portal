@@ -1,6 +1,8 @@
-import { storeLink, type Game, type OwnedGame } from "./data";
+import { appidOf, storeLink, type Game, type LeftList, type OwnedGame } from "./data";
 import { Guide } from "./Guide";
+import { Left } from "./Left";
 import { Picture } from "./Picture";
+import type { ResearchedGame } from "./research";
 import { formatDay, formatMoment, STORES, timeLeft } from "./words";
 
 function When({ game, now }: { game: Game; now: number }) {
@@ -50,9 +52,23 @@ export function GameCard({ game, now, showStore }: { game: Game; now: number; sh
   );
 }
 
-export function OwnedCard({ game }: { game: OwnedGame }) {
+interface OwnedCardProps {
+  game: OwnedGame;
+  counts?: LeftList["games"][string];
+  research?: ResearchedGame;
+}
+
+export function OwnedCard({ game, counts, research }: OwnedCardProps) {
   const left = game.total - game.unlocked;
-  const appid = game.pictureKey.replace("steam-", "");
+  const appid = appidOf(game);
+  const labels = counts
+    ? [
+        counts.broken > 0 && [`${counts.broken} broken`, "bad"],
+        counts.maybeBroken > 0 && [`${counts.maybeBroken} may be broken`, "doubt"],
+        counts.addon > 0 && [`${counts.addon} ${counts.addon === 1 ? "needs" : "need"} DLC`, "bad"],
+        counts.maybeAddon > 0 && [`${counts.maybeAddon} may need DLC`, "doubt"],
+      ].filter((label) => label !== false)
+    : [];
   return (
     <article className="card">
       <Picture game={game} />
@@ -74,6 +90,16 @@ export function OwnedCard({ game }: { game: OwnedGame }) {
           <span>{game.hours > 0 ? `${game.hours} hours played` : "Not played yet"}</span>
           {game.lastPlayed > 0 && <span>Last played {formatDay(game.lastPlayed)}</span>}
         </p>
+        {labels.length > 0 && (
+          <p className="labels">
+            {labels.map(([words, kind]) => (
+              <span key={words} className={`label ${kind}`}>
+                {words}
+              </span>
+            ))}
+          </p>
+        )}
+        <Left game={game} research={research} />
         <Guide game={game} />
       </div>
     </article>

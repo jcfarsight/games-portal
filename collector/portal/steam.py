@@ -60,12 +60,15 @@ class Details:
     ratings: dict = field(default_factory=dict)
     description: str = ""
     header_image: str = ""
+    addons: tuple = ()  # the numbers of the game's DLC
 
 
-def _service(interface, method, payload):
-    # These lists are open to anyone. The key is only sent where Steam needs it, for the
+def _service(interface, method, payload, key=None):
+    # Most lists are open to anyone. The key is only sent where Steam needs it, for the
     # owned games, so a wrong key can't take the free games down with it.
     params = {"input_json": json.dumps(payload, separators=(",", ":"))}
+    if key:
+        params["key"] = key
     answer = web.get_json(f"{API}/{interface}/{method}/v1/", params)
     response = answer.get("response") if isinstance(answer, dict) else None
     if not isinstance(response, dict):
@@ -285,6 +288,7 @@ def parse_details(data):
         ratings=ratings if isinstance(ratings, dict) else {},
         description=html.unescape(str(data.get("short_description") or "")),
         header_image=str(data.get("header_image") or ""),
+        addons=tuple(_numbers(data.get("dlc")) or ()),
     )
 
 
@@ -320,12 +324,12 @@ def owned_games(key, steam_id):
     return [game for game in games if isinstance(game.get("appid"), int)]
 
 
-def achievements(key, steam_id, appid):
-    """(unlocked, total) for one game. A game without achievements gives (0, 0)."""
+def _player_achievements(key, steam_id, appid, **more):
+    """Steam's entry for each achievement in a game. Empty when the game has none."""
     try:
         answer = web.get_json(
             f"{API}/ISteamUserStats/GetPlayerAchievements/v1/",
-            {"key": key, "steamid": steam_id, "appid": appid},
+            {"key": key, "steamid": steam_id, "appid": appid, **more},
         )
     except web.FetchError as error:
         try:
@@ -334,12 +338,96 @@ def achievements(key, steam_id, appid):
         except (ValueError, KeyError, TypeError, AttributeError):
             raise error from None
         if "no stats" in message.lower():
-            return 0, 0
+            return []
         if "not public" in message.lower():
             raise LibraryError(PRIVATE) from None
         raise
     stats = answer.get("playerstats") or {}
     if stats.get("success") is not True:
         raise web.FetchError("Steam's achievements answer was not a success")
-    listed = stats.get("achievements") or []
+    return stats.get("achievements") or []
+
+
+def achievements(key, steam_id, appid):
+    """(unlocked, total) for one game. A game without achievements gives (0, 0)."""
+    listed = _player_achievements(key, steam_id, appid)
     return sum(1 for entry in listed if entry.get("achieved") == 1), len(listed)
+
+
+@dataclass(frozen=True)
+class Achievement:
+    id: str
+    name: str
+    description: str  # empty when Steam keeps it secret, or the developer wrote none
+
+
+def _text(value):
+    return " ".join(html.unescape(str(value or "")).split())
+
+
+def achievements_left(key, steam_id, appid):
+    """The achievements in one game that aren't earned yet."""
+    return [
+        Achievement(str(entry["apiname"]), _text(entry.get("name")), _text(entry.get("description")))
+        for entry in _player_achievements(key, steam_id, appid, l=config.LANGUAGE)
+        if entry.get("apiname") and entry.get("achieved") != 1
+    ]
+
+
+def shares(appid):
+    """{achievement: the percentage of the game's players who have it}"""
+    answer = web.get_json(
+        f"{API}/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/", {"gameid": appid}
+    )
+    found = {}
+    try:
+        for entry in answer["achievementpercentages"]["achievements"]:
+            share = float(entry["percent"])  # Steam has sent both numbers and text here
+            if 0 <= share <= 100:
+                found[str(entry["name"])] = share
+    except (KeyError, TypeError, ValueError):
+        raise web.FetchError("Steam's percentages came in a shape this can't read") from None
+    return found
+
+
+# Steam's own numbers for "guides on the web", first as a filter and then on a guide.
+_FIND_GUIDES = 11
+_GUIDES = frozenset({9, 10})
+
+
+def guides(key, appid, limit=3):
+    """The best rated English guides that Steam lists under Achievements."""
+    response = _service(
+        "IPublishedFileService",
+        "QueryFiles",
+        {
+            "query_type": 0,  # best rated first
+            "page": 1,
+            "numperpage": 10,
+            "appid": appid,
+            "filetype": _FIND_GUIDES,
+            "requiredtags": ["Achievements", "English"],
+            "match_all_tags": True,
+            # Without this, Steam leaves the titles out.
+            "return_details": True,
+            "return_short_description": True,
+        },
+        key,
+    )
+    found = []
+    for raw in response.get("publishedfiledetails") or []:
+        if (
+            not isinstance(raw, dict)
+            or raw.get("result") != 1
+            # Checked again, because Steam ignores a filter it doesn't recognise.
+            or raw.get("file_type") not in _GUIDES
+            or raw.get("consumer_appid") != appid
+            or raw.get("banned")
+            or raw.get("maybe_inappropriate_sex")
+            or not str(raw.get("publishedfileid") or "").isdigit()
+        ):
+            continue
+        title = _text(raw.get("title"))
+        if title and not words.is_sexual(title):
+            found.append({"id": str(raw["publishedfileid"]), "title": title[:150]})
+    return found[:limit]

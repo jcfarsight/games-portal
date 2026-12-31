@@ -41,6 +41,7 @@ def details_to_state(details, now):
         "ratings": details.ratings,
         "description": details.description,
         "header_image": details.header_image,
+        "addons": list(details.addons),
     }
 
 

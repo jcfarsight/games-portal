@@ -116,6 +116,17 @@ run "a_hidden_picture_is_not_kept_at_the_edge" {
   }
 }
 
+run "the_buttons_can_change_no_list_but_the_research" {
+  assert {
+    condition = alltrue([
+      for statement in jsondecode(aws_iam_role_policy.function["api"].policy).Statement :
+      !strcontains(jsonencode(statement.Resource), "/data/") ||
+      jsonencode(statement.Resource) == jsonencode(["${aws_s3_bucket.web.arn}/data/research.json"])
+    ])
+    error_message = "The API may not change what the collector publishes."
+  }
+}
+
 run "a_missing_login_is_refused" {
   command = plan
 

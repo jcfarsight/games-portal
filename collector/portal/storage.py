@@ -9,6 +9,7 @@ import json
 from .covers import FOLDER as COVERS
 
 HIDDEN = "hidden/"
+LEFT = "data/left/"
 
 
 class Storage:
@@ -70,3 +71,16 @@ class Storage:
 
     def delete_cover(self, name):
         self.client.delete_object(Bucket=self.web, Key=COVERS + name)
+
+    def publish_left(self, appid, value):
+        """The achievements left in one game. The page only asks for the ones you open."""
+        self.publish(f"left/{appid}", value)
+
+    def left(self):
+        """Steam ids of the games that have such a file."""
+        keys = [entry["Key"] for entry in self._list(self.web, LEFT)]
+        names = [key.removeprefix(LEFT).removesuffix(".json") for key in keys]
+        return {int(name) for name in names if name.isdigit()}
+
+    def delete_left(self, appid):
+        self.client.delete_object(Bucket=self.web, Key=f"{LEFT}{appid}.json")
