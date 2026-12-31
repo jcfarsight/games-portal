@@ -49,6 +49,8 @@ SEXUAL_SIGNS = (
 )  # fmt: skip
 # In a rating or a developer's note, these are enough by themselves.
 SEXUAL_SIGNS_IN_NOTES = ("性", "セク", "水着", "恋愛", "戀愛")
+# How Taiwan's and Brazil's boards name the whole subject, without saying what is in the game.
+BROAD_REASONS = ("sex", "sexuality", "sexual content", "conteudo sexual", "性")
 # Everyday words that hold the character for sex, which also means "-ness".
 HARMLESS_SIGNS = (
     "可能性", "男性", "女性", "性別", "性别", "性格", "個性", "个性", "特性", "反社會性",
@@ -163,6 +165,13 @@ def is_sexual_note(text):
         or _found(_SEXUAL_STEMS_ANYWHERE, text)
         or bool(_SEXUAL_SIGNS_IN_NOTES.search(signs))
     )
+
+
+def is_only_broadly_sexual(reasons):
+    """Whether a board's reasons name the subject and nothing more exact, such as nudity."""
+    each = [reason.strip(" .") for reason in re.split(r"[\r\n,;、]+", str(reasons or ""))]
+    sexual = [plain(reason) for reason in each if is_sexual_note(reason)]
+    return bool(sexual) and all(reason in BROAD_REASONS for reason in sexual)
 
 
 def is_vague(text):

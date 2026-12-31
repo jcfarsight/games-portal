@@ -21,7 +21,7 @@ checks. The browser is told to refuse pictures from any other site.
 | Labelled adults only or frequent nudity or sexual content, tagged Hentai, or an adult title | Never listed |
 | Labelled some nudity or sexual content, or with a label this site doesn't know | Plain tile |
 | Tagged Nudity, Sexual Content, Anime or similar (see `TILE_TAGS`) | Plain tile |
-| Sexual words in its name, descriptions, developer's note or rating reasons | Plain tile |
+| Sexual words in its name, descriptions, developer's note or rating reasons, except as below | Plain tile |
 | Rated adults only (AO or X18+), or refused a rating without violence as the reason | Plain tile |
 | Marked mature or rated 17 and over, with no reason given | Plain tile |
 | No labels, no tags, or never successfully checked | Plain tile |
@@ -31,6 +31,16 @@ checks. The browser is told to refuse pictures from any other site.
 like "mature themes" don't say whether they mean violence or sex. The cover only shows when
 something does say, and it isn't sexual: Steam's violence label or tags, the developer's note, or
 the reasons from a board that rated the game 15 or over. "No violence" doesn't count as a reason.
+
+**One board against the rest:** Taiwan's and Brazil's boards write "Sex" or "Sexual content" for
+the slightest hint. That alone doesn't hide a cover when:
+
+- it's the only sexual sign anywhere, in the labels, tags, texts and all other ratings
+- it says no more than that, so "Nudity" still counts
+- North America's board (ESRB) has rated the game and gives its reasons, with nothing sexual in them
+
+ESRB decides because it lists even mild suggestive themes, which PEGI and Australia's board often
+leave out. If ESRB hasn't rated the game, the cover stays hidden.
 
 A tile shows the name, ratings and links, without the description.
 
@@ -58,6 +68,7 @@ To change it:
 
 - To hide covers of violent games as well, and of everything marked mature or rated 17 and over,
   set `SHOW_VIOLENT` to `False` in `collector/portal/config.py`.
+- To let one board hide a cover by itself again, empty `BROAD_BOARDS` in the same file.
 - To add a word that should count as sexual, put it in `collector/portal/words.py`.
 - To look at the pictures themselves, for example with Amazon Rekognition, add a check to
   `PICTURE_CHECKS` in `collector/portal/covers.py`. Covers that are already saved go through it

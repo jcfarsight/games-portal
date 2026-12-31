@@ -1,6 +1,7 @@
 import dataclasses
 
 import pytest
+from real_ratings import GAMES, ratings_of
 from samples import details, item
 
 from portal import config, safety
@@ -276,6 +277,85 @@ def test_a_young_age_is_fine():
 )
 def test_an_adult_rating_from_any_board_means_a_tile(board, rating):
     assert judge(item(), details(ratings={board: rating})) == Decision(TILE, MATURE)
+
+
+@pytest.mark.parametrize("name", GAMES)
+def test_real_games(name):
+    labels, shows, boards = GAMES[name]
+    found = details(content_descriptors={"ids": labels, "notes": None}, ratings=ratings_of(boards))
+    assert (judge(item(content_descriptorids=labels), found).verdict == PICTURE) == shows
+
+
+ESRB_CLEAN = {"rating": "t", "descriptors": "Fantasy Violence\r\nLanguage"}
+ONE_WORD = {"rating": "14", "descriptors": "Violence\r\nSexual content"}
+
+
+def rated(found_item=None, page=None, **ratings):
+    return judge(found_item or item(), details(**(page or {}), ratings=ratings))
+
+
+@pytest.mark.parametrize("board, reasons", [("csrr", "Sex\nViolence"), ("csrr", "暴力、性"), ("dejus", "Conteúdo sexual")])
+def test_one_broad_word_is_outweighed_by_esrb(board, reasons):
+    lone = {"rating": "14", "descriptors": reasons}
+    assert rated(esrb=ESRB_CLEAN, **{board: lone}) == Decision(PICTURE)
+    assert rated(**{board: lone}) == Decision(TILE, MATURE)
+
+
+@pytest.mark.parametrize(
+    "esrb",
+    [
+        {"rating": "t"},
+        {"rating": "t", "descriptors": ""},
+        {"rating": "", "descriptors": "Violence"},
+        {"rating": "rp", "descriptors": "Violence"},
+        {"rating": "ao", "descriptors": "Violence"},
+        {"rating": "t", "descriptors": "Violence\r\nMild Suggestive Themes"},
+        {"rating": "t", "descriptors": "Violence", "rating_generated": "1"},
+        "odd",
+    ],
+)
+def test_esrb_has_to_have_decided_and_said_why(esrb):
+    assert rated(esrb=esrb, dejus=ONE_WORD) == Decision(TILE, MATURE)
+
+
+@pytest.mark.parametrize("board", ["pegi", "usk", "oflc", "nzoflc", "cero", "kgrb", "steam_germany", "new_board"])
+def test_every_other_board_still_counts_by_itself(board):
+    assert rated(esrb=ESRB_CLEAN, **{board: ONE_WORD}) == Decision(TILE, MATURE)
+
+
+def test_a_broad_board_still_counts_when_anything_agrees_with_it():
+    clean = {"esrb": ESRB_CLEAN, "dejus": ONE_WORD}
+    assert rated(**clean) == Decision(PICTURE)
+    hint = {"rating": "12", "descriptors": "Sexuelle Andeutungen", "rating_generated": "1"}
+    for other in ({"csrr": {"rating": "C15", "descriptors": "Sex"}}, {"steam_germany": hint}, {"pegi": "odd"}):
+        assert rated(**clean, **other) == Decision(TILE, MATURE)
+    for tag in config.TILE_TAGS:
+        assert rated(item(tagids=[597, tag]), **clean) == Decision(TILE, MATURE)
+    assert rated(item(content_descriptorids=[1]), **clean) == Decision(TILE, MATURE)
+    assert rated(page={"about_the_game": "A sexy game."}, **clean) == Decision(TILE, MATURE)
+    assert rated(page={"content_descriptors": {"ids": [], "notes": "Nudity"}}, **clean) == Decision(TILE, MATURE)
+
+
+def test_a_broad_board_still_counts_when_it_says_more_or_repeats_the_developer():
+    for reasons in ("Nudez", "Conteúdo sexual\nNudez", "Sexo explícito"):
+        assert rated(esrb=ESRB_CLEAN, dejus={**ONE_WORD, "descriptors": reasons}) == Decision(TILE, MATURE)
+    assert rated(esrb=ESRB_CLEAN, dejus={**ONE_WORD, "rating_generated": "1"}) == Decision(TILE, MATURE)
+
+
+def test_a_grade_or_a_refusal_is_never_outweighed():
+    for more in ({"rating": "18", "banned": "1", "descriptors": "Sex"}, {"rating": "ao"}, {"rating": "rc", "descriptors": "Sex"}):
+        assert rated(esrb=ESRB_CLEAN, csrr={**ONE_WORD, **more}) == Decision(TILE, MATURE)
+
+
+def test_an_age_from_the_board_that_was_outweighed_still_needs_a_reason():
+    just_sex = {"rating": "18", "descriptors": "Sex"}
+    assert rated(esrb=ESRB_CLEAN, csrr=just_sex) == Decision(TILE, UNCLEAR)
+    assert rated(esrb={"rating": "m", "descriptors": "Violence"}, csrr=just_sex) == Decision(PICTURE)
+
+
+def test_every_board_can_be_made_to_count_again(monkeypatch):
+    monkeypatch.setattr(config, "BROAD_BOARDS", frozenset())
+    assert rated(esrb=ESRB_CLEAN, dejus=ONE_WORD) == Decision(TILE, MATURE)
 
 
 def test_a_game_refused_for_violence_shows_its_picture():

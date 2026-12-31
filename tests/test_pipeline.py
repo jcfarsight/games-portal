@@ -98,6 +98,31 @@ def test_a_hidden_picture_stays_hidden(internet, run, storage):
     assert not storage.covers()
 
 
+def test_a_board_that_was_overruled_does_not_bring_back_a_picture_you_hid(internet, run, storage):
+    lone = {"rating": "14", "descriptors": "Conteúdo sexual"}
+    internet.store_pages[10]["ratings"] = {"dejus": lone}
+    game = run()["newOnSteam"][0]
+    assert (game["cover"], game["tileReason"]) == (None, "mature")
+    internet.store_pages[10]["ratings"]["esrb"] = {"rating": "t", "descriptors": "Violence"}
+    assert run(NOW + 25 * HOUR)["newOnSteam"][0]["cover"]
+    storage.client.put_object(Bucket="state", Key="hidden/steam-10", Body=b"")
+    game = run(NOW + 50 * HOUR)["newOnSteam"][0]
+    assert (game["cover"], game["tileReason"]) == (None, "hidden")
+
+
+def test_notes_from_before_a_rule_changed_are_judged_by_the_new_one(internet, run, monkeypatch):
+    """The store page isn't asked for again, so covers come back on the first run."""
+    internet.store_pages[10]["ratings"] = {
+        "dejus": {"rating": "14", "descriptors": "Conteúdo sexual"},
+        "esrb": {"rating": "t", "descriptors": "Violence"},
+    }
+    with monkeypatch.context() as before:
+        before.setattr(config, "BROAD_BOARDS", frozenset())
+        assert run()["newOnSteam"][0]["cover"] is None
+    internet.down = {"appdetails"}
+    assert run(NOW + HOUR)["newOnSteam"][0]["cover"]
+
+
 def test_hiding_a_picture_while_a_run_is_going_still_counts(internet, run, storage, monkeypatch):
     save = storage.save_cover
 

@@ -40,6 +40,7 @@ EXAMPLES = {
         "性行為", "性表現", "야한", "성인용", "선정성", "성적", "노출",
     ],
     "SEXUAL_SIGNS_IN_NOTES": ["暴力、性", "セクハラ", "水着", "恋愛", "戀愛"],
+    "BROAD_REASONS": ["Sex", "Sexuality", "Sexual Content", "Conteúdo sexual", "性"],
     "HARMLESS_SIGNS": [
         "可能性", "男性", "女性", "性別", "性别", "性格", "個性", "个性", "特性", "反社會性",
         "反社会性", "危險性", "危险性", "攻擊性", "攻击性", "中毒性", "互動性", "互动性", "人性", "刺激性", "破坏性", "破壞性",
@@ -68,6 +69,7 @@ CHECKS = {
     "SEXUAL_STEMS": words.is_sexual,
     "SEXUAL_SIGNS": words.is_sexual,
     "SEXUAL_SIGNS_IN_NOTES": words.is_sexual_note,
+    "BROAD_REASONS": words.is_only_broadly_sexual,
     "HARMLESS_SIGNS": lambda text: not words.is_sexual_note(text),
     "VAGUE_WORDS": words.is_vague,
     "OTHER_REASONS": words.gives_other_reason,
@@ -123,6 +125,28 @@ def test_notes_are_read_more_strictly_than_descriptions():
     assert not words.is_sexual("性")
     assert not words.is_sexual_note("Contains violence and strong language.")
     assert not words.is_sexual_note("暴力\n反社會性")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Violence,\r\nSex,\r\nTobacco Alcohol", "暴力、性", "Violência\r\nConteúdo sexual\r\n",
+        "Compras on-line; Conteúdo Sexual.",
+    ],
+)  # fmt: skip
+def test_a_broad_word_can_stand_among_other_reasons(text):
+    assert words.is_only_broadly_sexual(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Nudity", "Sex, Nudity", "Conteúdo sexual\nNudez", "Sexo explícito", "Sexual violence",
+        "Strong sexual content", "性暗示", "暴力、性(遊戲角色穿著凸顯性特徵)", "Violence", "", None,
+    ],
+)  # fmt: skip
+def test_anything_more_exact_is_not_just_a_broad_word(text):
+    assert not words.is_only_broadly_sexual(text)
 
 
 @pytest.mark.parametrize("text", ["18+", "+18 only", "18 plus", "Rated R18", "for ages 18 +"])

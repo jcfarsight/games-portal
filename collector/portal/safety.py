@@ -3,12 +3,15 @@
 What it looks for is sexual content and nudity. Violence is fine.
 
 The rule for this file: a picture needs proof that it is clean. Anything missing,
-odd or unreadable means a plain tile, and nothing clears a sexual warning.
+odd or unreadable means a plain tile.
 
 Some warnings don't say what they are about: Steam's "general mature" label, an 18, or
 "mature themes". Those need a reason from somewhere that isn't sexual, such as violence
 or strong language. With no reason given, the game gets a tile. The words themselves are
 in words.py.
+
+One thing can be overruled: a single word such as "Sex" from a board that uses it for the
+slightest hint, when nothing else agrees with it. See _overruled.
 """
 
 import re
@@ -36,6 +39,8 @@ _GRADE_AGES = {
     "cero": {"b": 12, "c": 15, "d": 17, "z": 18},
 }
 _M = 15
+# ESRB's finished ratings. Adults only is left out, and so is "rating pending".
+_ESRB_GRADES = frozenset({"e", "e10", "e10+", "t", "m"})
 
 
 @dataclass(frozen=True)
@@ -66,13 +71,41 @@ def _rating_age(board, rating):
     return max(stated, letter, *map(int, re.findall(r"\d+", grade)), 0)
 
 
-def _rating_is_adult(board, rating):
-    """Sexual, adults only, unreadable, or refused without a reason that isn't sexual."""
+def _overruled(ratings):
+    """The one board whose word for sexual content is outweighed, or None.
+
+    ESRB is the one to go by because it lists even mild suggestive themes. PEGI and
+    Australia's board often leave them out, so their silence proves nothing. A rating Steam
+    worked out from the developer's own answers is never overruled.
+    """
+    sexual = [
+        board
+        for board, rating in ratings.items()
+        if not isinstance(rating, dict) or words.is_sexual_note(rating.get("descriptors"))
+    ]
+    if len(sexual) != 1 or sexual[0] not in config.BROAD_BOARDS:
+        return None
+    rating, esrb = ratings[sexual[0]], ratings.get("esrb")
+    if not isinstance(rating, dict) or _is_generated(rating):
+        return None
+    if not words.is_only_broadly_sexual(rating.get("descriptors")):
+        return None
+    if not isinstance(esrb, dict) or _is_generated(esrb):
+        return None
+    decided = words.plain(esrb.get("rating")).strip() in _ESRB_GRADES
+    return sexual[0] if decided and str(esrb.get("descriptors") or "").strip() else None
+
+
+def _rating_is_adult(board, rating, *, believed=True):
+    """Sexual, adults only, unreadable, or refused without a reason that isn't sexual.
+
+    believed: False when its word for sexual content has been overruled.
+    """
     if not isinstance(rating, dict) or _rating_age(board, rating) is None:
         return True
     reasons = rating.get("descriptors")
     grade = words.plain(rating.get("rating")).strip()
-    if words.is_sexual_note(reasons) or _ADULTS_ONLY.fullmatch(grade):
+    if (believed and words.is_sexual_note(reasons)) or _ADULTS_ONLY.fullmatch(grade):
         return True
     refused = str(rating.get("banned") or "0") not in ("0", "false") or _REFUSED.fullmatch(grade)
     return bool(refused) and not words.gives_other_reason(reasons, board=True)
@@ -115,6 +148,7 @@ def judge(item, details, tag_names):
         texts.append(details.description)
         notes, ratings = details.notes, details.ratings
     tagged = [tag_names.get(tag, "") for tag in tags]
+    overruled = _overruled(ratings)
 
     if labels & config.DROP_LABELS or tags & config.DROP_TAGS:
         return Decision(DROP, MATURE)
@@ -128,7 +162,10 @@ def judge(item, details, tag_names):
         or any(map(words.is_sexual, [*names, *texts, *tagged]))
         or words.is_sexual_note(notes)
         or (details is not None and details.sexual_text)
-        or any(_rating_is_adult(board, rating) for board, rating in ratings.items())
+        or any(
+            _rating_is_adult(board, rating, believed=board != overruled)
+            for board, rating in ratings.items()
+        )
     )
     violent = config.VIOLENCE in labels or tags & config.VIOLENT_TAGS
     if sexual or (violent and not config.SHOW_VIOLENT):
