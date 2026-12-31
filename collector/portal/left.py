@@ -8,6 +8,7 @@ broken, come from the research you add on the page. See README.md.
 
 import re
 import time
+from collections import namedtuple
 
 from . import config, pipeline, steam, web, words
 
@@ -91,16 +92,20 @@ def _entry(achievement, share, others, title, addons):
     }
 
 
+# A DLC whose name is only known from last time.
+Addon = namedtuple("Addon", "appid name")
+
+
 def _reason(error):
     # Only these two are known to keep the key out of their message.
     known = isinstance(error, (web.FetchError, steam.LibraryError))
     return error if known else type(error).__name__
 
 
-def look_up(game, addon_ids, key, steam_id, last_file):
+def look_up(game, addon_ids, key, steam_id, last):
     """(what the page shows for one game, whether every part of it was there)
 
-    last_file: reads what was published last time, which stands in for a missing part.
+    last: what was published last time, which stands in for a missing part.
     """
     appid = game["appid"]
     achievements = steam.achievements_left(key, steam_id, appid)
@@ -117,21 +122,23 @@ def look_up(game, addon_ids, key, steam_id, last_file):
     shares = optional("percentages", lambda: steam.shares(appid), {})
     guides = optional("guides", lambda: steam.guides(key, appid), [])
     addons = optional("DLC", lambda: list(steam.items(addon_ids[:100]).values()), [])
+    before = {entry["id"]: entry for entry in last.get("left") or []}
+    # Steam leaves out DLC that it no longer sells, without saying so. An achievement can still
+    # need it, so the names in the last file count as well.
+    named = {entry["addon"]["appid"]: entry["addon"]["name"] for entry in before.values() if entry["addon"]}
+    for addon in addons:
+        named.pop(addon.appid, None)
+    addons += [Addon(*addon) for addon in sorted(named.items())]
     most = max(shares.values(), default=0)
     left = [
         _entry(one, shares.get(one.id), most, game["title"], addons) for one in achievements
     ]
-    if missing:
-        last = last_file() or {}
-        before = {entry["id"]: entry for entry in last.get("left") or []}
+    if "percentages" in missing:
         for entry in left:
-            old = before.get(entry["id"]) or {}
-            if "percentages" in missing and old:
+            if old := before.get(entry["id"]):
                 entry["share"], entry["nobody"] = old["share"], old["nobody"]
-            if "DLC" in missing and old:
-                entry["addon"] = old["addon"]
-        if "guides" in missing:
-            guides = last.get("guides") or []
+    if "guides" in missing:
+        guides = last.get("guides") or []
     # The easiest first. Those without a percentage go last.
     left.sort(key=lambda entry: (entry["share"] is None, -(entry["share"] or 0), entry["name"]))
     return {"left": left, "guides": guides}, not missing
@@ -165,7 +172,7 @@ def run(storage, now, *, steam_key=None, steam_id=None, clock=time.monotonic):
                 addons or [],
                 steam_key,
                 steam_id,
-                lambda appid=appid: storage.read_published(f"left/{appid}"),
+                storage.read_published(f"left/{appid}") or {},
             )
         except Exception as error:  # one odd game must not stop the rest
             pipeline.log(f"achievements left in {appid}: {_reason(error)}")

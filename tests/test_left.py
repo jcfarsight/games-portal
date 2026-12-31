@@ -212,6 +212,26 @@ def test_a_dlc_stays_known_when_the_store_page_goes(internet, run, storage):
     assert run(later * 2 - NOW)[1]["games"]["1"]["addon"] == ["2"]
 
 
+# Either the game has gone as well, or its page has stopped listing the DLC.
+@pytest.mark.parametrize("page", [{"missing": True}, {"addons": [901]}])
+def test_a_dlc_stays_known_when_steam_drops_it_too(internet, run, storage, page):
+    details(storage, 1, [900, 901])
+    night, day = (raw_item(n, f"Paper Trains: {name}", type=4) for n, name in ((900, "Night Mail"), (901, "Day Trip")))
+    internet.owned_items = [night, day]
+    internet.names[1] = {1: ("Late", "Finish Night Mail."), 2: ("Early", "Finish Day Trip.")}
+    before = {one["id"]: one["addon"] for one in run()[2]["left"]}
+    storage.write_state("library", {"version": pipeline.STATE_VERSION, "details": {"1": page}})
+    internet.owned_items = [day]
+    # Twice, because the second time can only go by what the first one kept.
+    for month in (1, 2):
+        result, summary, game = run(NOW + month * (config.LEFT_REFRESH_DAYS + 1) * DAY)
+        assert {one["id"]: one["addon"] for one in game["left"]} == before
+        assert summary["games"]["1"]["addon"] == ["1", "2"]
+    # It's still the words that decide.
+    internet.names[1] = {2: ("Early", "Finish Day Trip."), 3: ("Last", "Finish Night Mail.")}
+    assert run(NOW + 4 * config.LEFT_REFRESH_DAYS * DAY)[1]["games"]["1"]["addon"] == ["2", "3"]
+
+
 def test_a_fix_reaches_every_game_the_next_night(internet, run, monkeypatch):
     run()
     monkeypatch.setattr(left, "LOOK_UP_VERSION", left.LOOK_UP_VERSION + 1)
