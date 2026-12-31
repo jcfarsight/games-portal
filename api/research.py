@@ -9,7 +9,7 @@ import urllib.parse
 from datetime import date
 
 GAMES = 5000
-ACHIEVEMENTS = 1000  # in one game
+ACHIEVEMENTS = 10000  # in one game, and a few games do have thousands
 APPID = re.compile(r"[1-9][0-9]{0,9}")
 
 # Stricter than the browser is, so that every source saved can also be shown.
@@ -101,6 +101,8 @@ def _achievement(found, where):
         clean["broken"] = found["broken"]
         if found["broken"] != "no" or found.get("why") is not None:
             clean["why"] = _text(found.get("why"), 400, f"{where}: the reason it's called broken")
+    elif found.get("why") is not None:
+        raise Refused(f'{where} has a reason, but doesn\'t say whether it\'s broken: yes, maybe or no.')
     if "addon" in found:
         clean["addon"] = _addon(found["addon"], where)
     claims = "hint" in clean or clean.get("broken") in ("yes", "maybe") or clean.get("addon")

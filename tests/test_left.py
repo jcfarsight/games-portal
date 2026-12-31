@@ -60,6 +60,12 @@ def test_a_game_nobody_plays_says_nothing_about_its_achievements(internet, run):
     assert run()[1]["games"]["1"]["nobody"] == []
 
 
+@pytest.mark.parametrize("most, nobody", [(0.9, []), (1.0, ["3"])])
+def test_somebody_has_to_be_playing_before_nobody_means_anything(internet, run, most, nobody):
+    internet.shares[1] = {0: most, 1: 0.5, 2: 0.5, 3: 0.0}
+    assert run()[1]["games"]["1"]["nobody"] == nobody
+
+
 def test_a_missing_percentage_stays_unknown(internet, run):
     internet.shares[1] = {0: 90.0, 1: 40.0}
     shown = [(one["share"], one["nobody"]) for one in run()[2]["left"]]
@@ -191,6 +197,22 @@ def test_a_part_that_goes_missing_later_is_kept_from_last_time(internet, run, st
     assert game["checked"] != before["checked"]
     assert (game["left"], game["guides"]) == (before["left"], before["guides"])
     assert summary["games"]["1"] == {"left": ["1", "2", "3"], "nobody": ["3"], "addon": ["1"]}
+
+
+def test_a_dlc_stays_known_when_the_store_page_goes(internet, run, storage):
+    details(storage, 1, [900])
+    internet.owned_items = [raw_item(900, "Paper Trains: Night Mail", type=4)]
+    internet.names[1] = {1: ("Late", "Finish Night Mail.")}
+    run()
+    storage.write_state("library", {"version": pipeline.STATE_VERSION, "details": {"1": {"missing": True}}})
+    assert run(NOW + (config.LEFT_REFRESH_DAYS + 1) * DAY)[1]["games"]["1"]["addon"] == ["1"]
+
+
+def test_a_fix_reaches_every_game_the_next_night(internet, run, monkeypatch):
+    run()
+    monkeypatch.setattr(left, "LOOK_UP_VERSION", left.LOOK_UP_VERSION + 1)
+    assert run(NOW + DAY)[0]["games"] == 2
+    assert run(NOW + 2 * DAY)[0]["games"] == 0
 
 
 def test_a_failure_keeps_the_last_file(internet, run):

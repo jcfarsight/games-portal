@@ -221,6 +221,7 @@ class Internet:
             return {"achievementpercentages": {"achievements": listed}}
         if parts.path.startswith("/IPublishedFileService/QueryFiles"):
             assert query["key"] and sent["filetype"] == 11 and sent["return_details"]
+            assert sent["requiredtags"] == ["Achievements", "English"] and sent["match_all_tags"]
             found = self.guides_for(sent["appid"])
             return {"response": {"total": len(found), "publishedfiledetails": found}}
         raise AssertionError(f"no answer prepared for {parts.path}")

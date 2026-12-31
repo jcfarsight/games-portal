@@ -77,6 +77,10 @@ has checked any of that, so it only ever leads to a "may":
 | **Needs DLC** | The same. |
 | No label, and "Nobody has looked up…" | Nothing is known either way. |
 
+Each game is asked about again when you earn something in it, when its DLC changes, and every 30
+days. After a fix to how games are looked up, raise `LOOK_UP_VERSION` in
+`collector/portal/left.py`, and they are all asked about again.
+
 There are no achievement pictures. Names and descriptions with sexual words are held back, with
 the same word list as the covers, and so are guides with them in the title.
 

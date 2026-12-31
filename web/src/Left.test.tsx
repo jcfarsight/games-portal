@@ -267,6 +267,26 @@ it("has nothing to download when everything has been looked up, and doesn't go t
   expect([files, asked("/data/left/10.json")]).toEqual([[], 0]);
 });
 
+it("asks for no more than 20 games at once", async () => {
+  const numbers = Array.from({ length: 25 }, (_, n) => n + 100);
+  answers["/data/library.json"] = {
+    body: libraryList({
+      games: [
+        owned({ cover: null }),
+        ...numbers.map((n) => owned({ id: `steam-${n}`, pictureKey: `steam-${n}`, title: `Z ${n}`, cover: null })),
+      ],
+    }),
+  };
+  const one = { left: ["ACH_1"], nobody: [], addon: [] };
+  answers["/data/left.json"] = {
+    body: { version: 1, generated: NOW, pending: 0, games: Object.fromEntries(numbers.map((n) => [n, one])) },
+  };
+  for (const n of numbers) answers[`/data/left/${n}.json`] = { body: leftInGame() };
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Download the list" }));
+  await screen.findByText(/has 20 games in it/);
+});
+
 const pick = (text: string) =>
   fireEvent.change(screen.getByLabelText("Add the answers"), {
     target: { files: [new File([text], "answers.json", { type: "application/json" })] },

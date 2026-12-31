@@ -45,6 +45,11 @@ def test_an_achievement_id_is_kept_exactly_as_steam_has_it(api, aws):
     assert list(saved(aws)["games"]["10"]) == ["ACH  LAST "]
 
 
+def test_a_game_with_thousands_of_achievements_fits(api, aws):
+    found = {str(n): {"checked": "2027-01-31", "broken": "no"} for n in range(5000)}
+    assert call(api, "POST", "/api/research", {"games": {"10": found}}) == (200, {"games": 1})
+
+
 def without(*names):
     return {name: value for name, value in GOOD.items() if name not in names}
 
@@ -64,6 +69,10 @@ def with_source(url):
         ({**GOOD, "broken": "probably"}, "yes, maybe or no"),
         ({**GOOD, "broken": ["yes"]}, "yes, maybe or no"),
         (without("why"), "reason"),
+        ({**without("why"), "broken": "yes"}, "reason"),
+        ({"checked": "2027-01-31", "broken": "yes", "why": "It stopped working."}, "sources"),
+        ({"checked": "2027-01-31", "broken": "maybe", "why": "It stopped working."}, "sources"),
+        ({"checked": "2027-01-31", "why": "It stopped working."}, "whether it's broken"),
         (without("sources"), "sources"),
         ({"checked": "2027-01-31", "hint": "Wait."}, "sources"),
         ({"checked": "2027-01-31", "addon": {"name": "Night Mail"}}, "sources"),
@@ -99,7 +108,7 @@ def test_a_claim_without_its_grounds_is_refused_and_nothing_is_saved(api, aws, f
     "body",
     ["", "[]", {}, {"games": None}, {"games": []}, {"games": {}}, {"games": {"0": {}}}, {"games": {"../x": {}}},
      {"games": {"10": []}}, {"games": {"10": {"": GOOD}}}, {"games": {"10": {"\ud800": GOOD}}},
-     {"games": {"10": {str(n): GOOD for n in range(1001)}}}],
+     {"games": {"10": {str(n): GOOD for n in range(10001)}}}],
 )  # fmt: skip
 def test_an_odd_file_is_refused(api, aws, body):
     assert call(api, "POST", "/api/research", body)[0] == 400
