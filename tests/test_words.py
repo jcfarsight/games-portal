@@ -21,7 +21,7 @@ EXAMPLES = {
         "fetishes", "lewdness", "ecchi", "yaoi", "yuri", "waifus", "harem", "booby", "busty",
         "breasts", "tits", "cleavage", "buttocks", "underwear", "lingerie", "panties", "bikini",
         "topless", "unclothed", "without clothes", "undressed", "striptease", "strip-poker",
-        "scantily clad", "skimpy", "provocatively", "risqué", "revealing clothing", "pin-ups",
+        "scantily clad", "skimpily", "skin-tight", "provocatively", "risqué", "revealing clothing", "pin-ups",
         "seduction", "sensuality", "succubus", "uncensored", "horny", "orgasms", "masturbation",
         "suggestive", "fan-service", "orgy", "orgies", "intercourse", "genitalia", "penises",
         "vagina", "love scenes", "making love", "romantic scenes", "intimacy", "intimate scenes",
@@ -58,7 +58,7 @@ EXAMPLES = {
         "Medo", "Atos Criminosos", "shooting", "killing", "murder", "death", "dismemberment", "mutilation",
         "suicide", "brutality", "cruelty", "torture", "warfare", "combat", "Profanity",
         "swearing", "cursing", "strong language", "Drugs", "Drogen", "alcohol", "Alkohol",
-        "Álcool", "tobacco", "Gambling", "Glücksspiel",
+        "Álcool", "tobacco", "Tabak", "Gambling", "Glücksspiel",
     ],
     "OTHER_SIGNS": ["暴力", "流血", "出血", "血腥", "恐怖", "폭력성", "공포", "犯罪", "범죄", "약물"],
     "OTHER_REASONS_OF_BOARDS": ["Language", "Langage", "Lenguaje", "Linguagem", "Sprache"],
@@ -125,6 +125,11 @@ def test_ordinary_words_are_not_sexual(text):
     assert not words.is_sexual(text)
 
 
+@pytest.mark.parametrize("text", ["revealing armor", "Revealing attire", "revealing dresses"])
+def test_what_characters_wear_counts(text):
+    assert words.is_sexual(text)
+
+
 def test_notes_are_read_more_strictly_than_descriptions():
     assert words.is_sexual_note("partielle Teilnacktheit")
     assert words.is_sexual_note("seminude")
@@ -137,7 +142,7 @@ def test_notes_are_read_more_strictly_than_descriptions():
     "text",
     [
         "Violence,\r\nSex,\r\nTobacco Alcohol", "暴力、性", "性，暴力", "Violência\r\nConteúdo sexual\r\n",
-        "Compras on-line; Conteúdo Sexual.; - Violência",
+        "Violence &amp; Horror, Sex", "Sex and Violence", "Compras on-line; Conteúdo Sexual.; - Violência",
     ],
 )  # fmt: skip
 def test_a_broad_word_can_be_passed_over_beside_other_reasons(text):
@@ -151,7 +156,7 @@ def test_a_broad_word_can_be_passed_over_beside_other_reasons(text):
         "Sex", "Sex, Users Interact", "Violence, Nudity", "Violência\nConteúdo sexual\nNudez", "Violence, Sexo explícito",
         "Violence, Sexual violence", "Violence, Strong sexual content", "暴力、性暗示", "暴力、性、露骨", "性、暴力、胸部特寫",
         "暴力、性(遊戲角色穿著凸顯性特徵)", "Violência, Conteúdo sexual, Estupro", "Violência, Explícito",
-        "Violence, Mature themes", "Violence, Sugestive Themes", "Violence, Comic Mischief", "Violence, Strong Lyrics",
+        "Violence, Mature themes", "Violence 18+", "Themes and violence", "Violence and romance", "Violência / Beijos", "Violence, Sugestive Themes", "Violence, Comic Mischief", "Violence, Strong Lyrics",
         "Kekerasan, Ketelanjangan", "S, V", "N/A", "None", "No Descriptors", "Users Interact", "-", ",", "", None,
     ],
 )  # fmt: skip

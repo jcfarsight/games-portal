@@ -74,7 +74,7 @@ TILE_TAGS = frozenset(
 ADULT_AGE = 17
 REASON_AGE = 15
 
-# Taiwan's and Brazil's boards sum up anything sexual, however slight, in a word or two. When
+# Taiwan's and Brazil's boards sum up anything sexual, mild or not, in a word or two. When
 # one of them is the only sign of it, and North America's board (ESRB) gives its reasons
 # without mentioning it, ESRB is believed. The conditions are in safety._overruled. An empty
 # set makes every board count again.

@@ -10,8 +10,8 @@ Some warnings don't say what they are about: Steam's "general mature" label, an 
 or strong language. With no reason given, the game gets a tile. The words themselves are
 in words.py.
 
-One thing can be overruled: a broad word such as "Sex" from a board that uses it for the
-slightest hint, when nothing else agrees with it. See _overruled.
+One thing can be overruled: a broad word such as "Sex" from a board that uses it for mild
+things too, when nothing else agrees with it. See _overruled.
 """
 
 import re
@@ -76,8 +76,9 @@ def _overruled(ratings):
 
     It takes a lot: the word is all that board says about it, that board has another reason
     for its rating, ESRB has rated the game for reasons of its own, and every reason from
-    every other board is one this code knows and isn't sexual. A rating Steam worked out from
-    the developer's own answers is never overruled.
+    every other board is one this code knows and isn't sexual. If any board says 17 or over,
+    ESRB has to as well. A rating Steam worked out from the developer's own answers is never
+    overruled.
 
     ESRB is the one to go by because it usually lists even mild suggestive themes. PEGI and
     Australia's board often leave them out, so their silence proves nothing.
@@ -88,19 +89,29 @@ def _overruled(ratings):
     if len(sexual) != 1 or sexual[0] not in config.BROAD_BOARDS:
         return None
     lone, esrb = ratings[sexual[0]], ratings.get("esrb")
-    if _is_generated(lone) or _is_refused(lone) or _rating_is_adult(sexual[0], lone, believed=False):
+    if _is_generated(lone) or _is_refused(lone):
         return None
     if not words.explains_itself(lone.get("descriptors"), passing=words.BROAD_REASONS):
         return None
     if esrb is None or _is_generated(esrb) or not words.explains_itself(esrb.get("descriptors")):
         return None
-    if words.plain(esrb.get("rating")).strip() not in _ESRB_GRADES:
+    grade = words.plain(esrb.get("rating")).strip()
+    if grade not in _ESRB_GRADES:
         return None
     for board, rating in ratings.items():
+        if grade != "m" and not _is_generated(rating) and _is_for_adults(board, rating):
+            return None
         reasons = str(rating.get("descriptors") or "").strip()
         if board != sexual[0] and reasons and not words.explains_itself(reasons):
             return None
     return sexual[0]
+
+
+def _is_for_adults(board, rating):
+    """Whether a rating is 17 or over, or can't be read. Taiwan's R is 18."""
+    years = _rating_age(board, rating)
+    grade = words.plain(rating.get("rating")).strip()
+    return years is None or years >= config.ADULT_AGE or (board == "csrr" and grade == "r")
 
 
 def _rating_is_adult(board, rating, *, believed=True):
@@ -125,7 +136,7 @@ def _is_refused(rating):
 def _is_generated(rating):
     """Steam works some ratings out itself from a questionnaire, and marks a cartoon tower
     defence game as 18. Those ages are skipped. The reasons given with them still count."""
-    return str(rating.get("rating_generated") or "0") == "1"
+    return str(rating.get("rating_generated") or "0").lower() in ("1", "true")
 
 
 def _has_other_reason(labels, tags, details):

@@ -32,14 +32,16 @@ like "mature themes" don't say whether they mean violence or sex. The cover only
 something does say, and it isn't sexual: Steam's violence label or tags, the developer's note, or
 the reasons from a board that rated the game 15 or over. "No violence" doesn't count as a reason.
 
-**One board against the rest:** Taiwan's and Brazil's boards write "Sex" or "Sexual content" for
-the slightest hint. That doesn't hide a cover when all of this is true:
+**One board against the rest:** Taiwan's and Brazil's boards write "Sex" or "Sexual content"
+without saying how much, even for something mild. That doesn't hide a cover when all of this is true:
 
 - it's the only sexual sign anywhere, in the labels, tags, texts and all other ratings
 - the board says no more than that about it (so "Nudity" still counts), and gives another reason,
   such as violence, for its rating
 - North America's board (ESRB) has rated the game and gives its reasons, with nothing sexual in them
-- nothing any board says is vague or unknown to this site
+- no reason from any board is vague or unknown to this site, and neither Steam nor the developer
+  marks the game mature without saying why
+- if any board says 17 or over, so does ESRB
 
 ESRB decides because it usually lists even mild suggestive themes, which PEGI and Australia's board
 often leave out. If ESRB hasn't rated the game, the cover stays hidden.

@@ -345,7 +345,8 @@ def test_a_broad_board_still_counts_when_anything_agrees_with_it():
 def test_a_broad_board_still_counts_when_it_says_more_or_repeats_the_developer():
     for reasons in ("Nudez", "Conteúdo sexual\nNudez", "Sexo explícito"):
         assert rated(esrb=ESRB_CLEAN, dejus={**ONE_WORD, "descriptors": reasons}) == Decision(TILE, MATURE)
-    assert rated(esrb=ESRB_CLEAN, dejus={**ONE_WORD, "rating_generated": "1"}) == Decision(TILE, MATURE)
+    for generated in ("1", 1, True):
+        assert rated(esrb=ESRB_CLEAN, dejus={**ONE_WORD, "rating_generated": generated}) == Decision(TILE, MATURE)
 
 
 def test_a_grade_or_a_refusal_is_never_outweighed():
@@ -357,6 +358,21 @@ def test_a_board_whose_only_reason_is_sex_is_not_outweighed():
     for board, grade, reasons in (("csrr", "R", "Sex"), ("dejus", "18", "Conteúdo sexual\r\nCompras online"), ("csrr", "C15", "性")):
         ratings = {"esrb": {"rating": "m", "descriptors": "Violence"}, board: {"rating": grade, "descriptors": reasons}}
         assert rated(**ratings) == Decision(TILE, MATURE)
+
+
+def test_an_adult_rating_from_any_board_needs_esrb_to_agree():
+    teen, mature = ESRB_CLEAN, {"rating": "m", "descriptors": "Intense Violence"}
+    violent = {"rating": "18", "descriptors": "Violence"}
+    for ratings in (
+        {"dejus": {**ONE_WORD, "rating": "18"}},
+        {"csrr": {**ONE_WORD, "rating": "R"}},
+        {"dejus": ONE_WORD, "kgrb": {"rating": "19"}},
+        {"dejus": ONE_WORD, "pegi": violent},
+    ):
+        assert rated(esrb=teen, **ratings) == Decision(TILE, MATURE)
+        assert rated(esrb=mature, **ratings) == Decision(PICTURE)
+    # Not one that Steam worked out itself.
+    assert rated(esrb=teen, dejus=ONE_WORD, steam_germany={**violent, "rating_generated": "1"}) == Decision(PICTURE)
 
 
 def test_a_vague_warning_from_steam_or_the_developer_agrees_with_the_board():

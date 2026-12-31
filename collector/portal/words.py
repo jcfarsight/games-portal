@@ -4,6 +4,7 @@ Each list is one entry a line, so that a missing word is easy to add. Entries ar
 expressions. Every entry has an example in tests/test_words.py.
 """
 
+import html
 import re
 import unicodedata
 
@@ -21,8 +22,8 @@ SEXUAL_WORDS = (
     r"fetish\w*", r"lewd\w*", "ecchi", "yaoi", "yuri", "waifus?", "harems?", r"boob\w*", "busty",
     "breasts?", "tits", "cleavage", "buttocks", "underwear", "lingerie", "panties", "bikinis?",
     "topless", "unclothed", "without clothes", r"undress\w*", "strip(?:per|pers|tease|ping)",
-    r"strip (?:poker|tease|club)\w*", "scantily", "skimpy", r"provocative\w*", "risque",
-    r"revealing (?:cloth\w*|outfits?|costumes?)", r"pin ?ups?", r"seduc\w*", r"sensual\w*",
+    r"strip (?:poker|tease|club)\w*", "scantily", r"skimp(?:y|ily|ier)", "skin tight", r"provocative\w*", "risque",
+    r"revealing (?:cloth\w*|outfits?|costumes?|armou?rs?|attire|dress\w*)", r"pin ?ups?", r"seduc\w*", r"sensual\w*",
     r"succub\w*", "uncensored(?! (?:blood|gore|violence))", "horny", r"orgasm\w*", r"masturbat\w*", "suggestive",
     "fan ?service", "orgy", "orgies", "intercourse", "genitalia", "penis(?:es)?", "vaginas?",
     "love scenes?", "making love", "romantic scenes?", "intimacy",
@@ -54,7 +55,7 @@ NEUTRAL_REASONS = (
     "users? interact", "online", "on line", "interac", "chat", "in game", "in app", "compras", "crime", "criminal",
     "fantas", "science fiction",
 )  # fmt: skip
-# How Taiwan's and Brazil's boards name the whole subject, without saying what is in the game.
+# How Taiwan's and Brazil's boards name the whole subject, without saying how much of it there is.
 BROAD_REASONS = ("sex", "sexuality", "sexual content", "conteudo sexual", "性")
 # Everyday words that hold the character for sex, which also means "-ness".
 HARMLESS_SIGNS = (
@@ -77,7 +78,7 @@ OTHER_REASONS = (
     "atos criminosos", "shoot", "kill", "murder", "death", "dismember", "mutilat", "suicid", "brutal", "cruel",
     "torture", "war(?:fare)?(?![^\\W\\d_])", "combat", "profan", "swear", "cursing",
     "(?:strong|bad|coarse|foul|offensive|explicit|harsh|crude|vulgar) lang", "drug", "drog", "alcohol", "alkohol", "alcool",
-    "tobacco", "gambl", "glucksspiel",
+    "tobacco", "tabak", "gambl", "glucksspiel",
 )  # fmt: skip
 OTHER_SIGNS = ("暴力", "流血", "出血", "血腥", "恐怖", "폭력", "공포", "犯罪", "범죄", "약물")
 # Boards say just "Language". In a note that could be about translations.
@@ -178,7 +179,8 @@ def explains_itself(reasons, *, passing=()):
 
     passing: reasons to pass over, written as plain() writes them.
     """
-    each = [reason.strip(" .-") for reason in re.split(r"[\r\n,;、，]+", str(reasons or ""))]
+    reasons = html.unescape(str(reasons or ""))
+    each = [reason.strip(" .-") for reason in re.split(r"[\r\n,;、，&/]+| (?:and|e|und|y) ", reasons)]
     each = [reason for reason in each if reason and plain(reason) not in passing]
     return any(gives_other_reason(reason, board=True) for reason in each) and all(
         not is_sexual_note(reason)
