@@ -104,28 +104,23 @@ def look_up(game, addon_ids, key, steam_id, last_file):
     """
     appid = game["appid"]
     achievements = steam.achievements_left(key, steam_id, appid)
-    missing, failed = set(), False
+    missing = set()
 
     def optional(name, ask, otherwise):
-        nonlocal failed
         try:
             return ask()
         except Exception as error:  # the list is worth having without this part
             pipeline.log(f"{name} for {appid}: {_reason(error)}")
             missing.add(name)
-            failed = True
             return otherwise
 
     shares = optional("percentages", lambda: steam.shares(appid), {})
     guides = optional("guides", lambda: steam.guides(key, appid), [])
-    addons = optional("DLC", lambda: list(steam.items((addon_ids or [])[:100]).values()), [])
+    addons = optional("DLC", lambda: list(steam.items(addon_ids[:100]).values()), [])
     most = max(shares.values(), default=0)
     left = [
         _entry(one, shares.get(one.id), most, game["title"], addons) for one in achievements
     ]
-    if addon_ids is None:
-        # The store page is gone or hasn't been read, so what was known before still stands.
-        missing.add("DLC")
     if missing:
         last = last_file() or {}
         before = {entry["id"]: entry for entry in last.get("left") or []}
@@ -139,7 +134,7 @@ def look_up(game, addon_ids, key, steam_id, last_file):
             guides = last.get("guides") or []
     # The easiest first. Those without a percentage go last.
     left.sort(key=lambda entry: (entry["share"] is None, -(entry["share"] or 0), entry["name"]))
-    return {"left": left, "guides": guides}, not failed
+    return {"left": left, "guides": guides}, not missing
 
 
 def run(storage, now, *, steam_key=None, steam_id=None, clock=time.monotonic):
@@ -161,10 +156,13 @@ def run(storage, now, *, steam_key=None, steam_id=None, clock=time.monotonic):
             break
         appid = game["appid"]
         addons = _addons(details, appid)
+        if addons is None:
+            # The store page has gone or hasn't been read. The numbers from last time still count.
+            addons = (known.get(str(appid)) or {}).get("addons")
         try:
             found, complete = look_up(
                 game,
-                addons,
+                addons or [],
                 steam_key,
                 steam_id,
                 lambda appid=appid: storage.read_published(f"left/{appid}"),

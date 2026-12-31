@@ -205,7 +205,11 @@ def test_a_dlc_stays_known_when_the_store_page_goes(internet, run, storage):
     internet.names[1] = {1: ("Late", "Finish Night Mail.")}
     run()
     storage.write_state("library", {"version": pipeline.STATE_VERSION, "details": {"1": {"missing": True}}})
-    assert run(NOW + (config.LEFT_REFRESH_DAYS + 1) * DAY)[1]["games"]["1"]["addon"] == ["1"]
+    later = NOW + (config.LEFT_REFRESH_DAYS + 1) * DAY
+    assert run(later)[1]["games"]["1"]["addon"] == ["1"]
+    # The words are read again each time, not copied.
+    internet.names[1] = {2: ("Later", "Finish Night Mail.")}
+    assert run(later * 2 - NOW)[1]["games"]["1"]["addon"] == ["2"]
 
 
 def test_a_fix_reaches_every_game_the_next_night(internet, run, monkeypatch):
