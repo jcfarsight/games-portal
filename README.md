@@ -84,8 +84,8 @@ the same word list as the covers, and so are guides with them in the title.
 
 Hints, and whether something is really broken, are in guides and forum threads. Steam's
 [agreement](https://store.steampowered.com/subscriber_agreement/) rules out programs using its
-pages (the Web API has its own terms), and Steam Hunters, which tracks this, asks them to stay
-out. So the nightly job reads no guides, forums or trackers. Instead, **Hints, broken achievements and DLC** on the page makes a file of what still
+pages (the Web API has its own terms), and the robots file of Steam Hunters, which tracks this,
+turned away the program that tried it. So the nightly job reads no guides, forums or trackers. Instead, **Hints, broken achievements and DLC** on the page makes a file of what still
 needs looking up, up to 20 games at a time. Somebody, such as Claude, reads up on them and sends a file back:
 
 ```json
