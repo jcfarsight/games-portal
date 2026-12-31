@@ -3,6 +3,7 @@ import os
 import boto3
 import moto
 import pytest
+from samples import load
 
 from portal import web
 from portal.storage import Storage
@@ -43,3 +44,8 @@ def aws():
 @pytest.fixture
 def storage(aws):
     return Storage(aws, "web", "state")
+
+
+@pytest.fixture
+def api(aws):
+    return load("api")

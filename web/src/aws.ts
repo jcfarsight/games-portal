@@ -73,6 +73,22 @@ export async function askAws(path: string, init?: RequestInit): Promise<Response
   return answer;
 }
 
+async function hash(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Send AWS something to save. */
+export async function tellAws(path: string, value: unknown): Promise<Response> {
+  const body = JSON.stringify(value);
+  return askAws(path, {
+    method: "POST",
+    // CloudFront needs the hash to pass a request with a body on to AWS Lambda.
+    headers: { "content-type": "application/json", "x-amz-content-sha256": await hash(body) },
+    body,
+  });
+}
+
 /** Tries a password, and says what's wrong with it. An empty answer means it worked. */
 export async function signIn(login: string): Promise<string> {
   let answer: Response;

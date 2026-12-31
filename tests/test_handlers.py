@@ -1,42 +1,8 @@
-"""The two pieces AWS starts: the collector, and the Hide this button's service."""
-
-import importlib.util
-import json
-from pathlib import Path
+"""The two pieces AWS starts: the collector, and the service behind the page's buttons."""
 
 import boto3
 import pytest
-
-ROOT = Path(__file__).parent.parent
-
-
-def load(folder):
-    spec = importlib.util.spec_from_file_location(f"{folder}_handler", ROOT / folder / "handler.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-@pytest.fixture
-def api(aws):
-    return load("api")
-
-
-def call(api, method, path, body=None, content_type="application/json"):
-    answer = api.handler(
-        {
-            "requestContext": {"http": {"method": method}},
-            "rawPath": path,
-            "headers": {"Content-Type": content_type},
-            "body": body if isinstance(body, str) else json.dumps(body),
-        },
-        None,
-    )
-    return answer["statusCode"], json.loads(answer["body"])
-
-
-def names(client, bucket):
-    return [entry["Key"] for entry in client.list_objects_v2(Bucket=bucket).get("Contents", [])]
+from samples import call, load, names
 
 
 def test_hiding_a_picture_deletes_our_copy(api, aws):
@@ -89,17 +55,15 @@ def test_the_collector_reads_its_keys_and_picks_the_job(aws, monkeypatch):
     ssm.put_parameter(Name="/games-portal/steam-id", Value="1", Type="String")
     collector = load("collector")
     calls = []
-    monkeypatch.setattr(
-        collector.library, "run", lambda storage, now, **keys: calls.append(keys) or {}
-    )
-    monkeypatch.setattr(
-        collector.pipeline, "run", lambda storage, now, **keys: calls.append(keys) or {}
-    )
+    for job in (collector.library, collector.pipeline, collector.left):
+        monkeypatch.setattr(job, "run", lambda storage, now, **keys: calls.append(keys) or {})
     collector.handler({"job": "library"}, None)
     collector.handler({"job": "games"}, None)
+    collector.handler({"job": "left"}, None)
     assert calls == [
         {"steam_key": "KEY", "steam_id": "1"},
         {"itad_key": None},
+        {"steam_key": "KEY", "steam_id": "1"},
     ]
     for event in (None, {}, {"job": "everything"}):
         with pytest.raises(ValueError):

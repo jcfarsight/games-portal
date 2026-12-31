@@ -2,15 +2,21 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { remember, useSignedIn } from "./aws";
 import { GameCard, OwnedCard } from "./Card";
 import {
+  appidOf,
   getGames,
+  getLeft,
   getLibrary,
+  getResearch,
   type Game,
   type GamesList,
+  type LeftList,
   type LibraryList,
   type OwnedGame,
 } from "./data";
 import { Login } from "./Login";
 import { PicturesContext, usePictures } from "./pictures";
+import type { Research } from "./research";
+import { ResearchPanel } from "./ResearchPanel";
 import {
   loadSettings,
   passesFilters,
@@ -19,6 +25,7 @@ import {
   type Settings,
 } from "./settings";
 import { useHidden } from "./useHidden";
+import { useList, type Loaded } from "./useList";
 import { formatMoment } from "./words";
 
 const PAGES = { now: "Free now", new: "New on Steam", mine: "My unfinished games", settings: "Settings" };
@@ -28,20 +35,6 @@ const AMAZON_CLAIMS = "https://luna.amazon.com/claims";
 const STALE_AFTER = 24 * 3600;
 const PICTURES_LAST = 7 * 24 * 3600;
 const PAGE_SIZE = 60;
-
-type Loaded<T> = { state: "loading" } | { state: "failed" } | { state: "ready"; list: T | null };
-
-/** Reads a list now, and again on each later visit. */
-function useList<T>(get: () => Promise<T | null>, visit: number): Loaded<T> {
-  const [loaded, setLoaded] = useState<Loaded<T>>({ state: "loading" });
-  useEffect(() => {
-    get().then(
-      (list) => setLoaded({ state: "ready", list }),
-      () => setLoaded((current) => (current.state === "ready" ? current : { state: "failed" })),
-    );
-  }, [get, visit]);
-  return loaded;
-}
 
 /** Goes up by one each time you come back to the page, so nothing on it gets old. */
 function useVisit(): number {
@@ -119,7 +112,7 @@ function Portal() {
         </div>
         {page === "now" && <FreeNow games={games} now={now} />}
         {page === "new" && <NewOnSteam games={games} now={now} settings={settings} change={change} />}
-        {page === "mine" && <Mine library={library} now={now} />}
+        {page === "mine" && <Mine library={library} visit={visit} now={now} />}
         {page === "settings" && (
           <SettingsPage
             settings={settings}
@@ -292,7 +285,12 @@ export function inOrder(games: OwnedGame[], order: Order): OwnedGame[] {
   return games.toSorted((a, b) => by[order](a, b) || a.title.localeCompare(b.title));
 }
 
-function Mine({ library, now }: { library: Loaded<LibraryList>; now: number }) {
+function Mine({ library, visit, now }: { library: Loaded<LibraryList>; visit: number; now: number }) {
+  const left = useList<LeftList>(getLeft, visit);
+  const [added, setAdded] = useState(0);
+  const research = useList<Research>(getResearch, visit + added);
+  // The page can do without this one.
+  const flags = left.state === "ready" ? left.list : null;
   const [order, setOrder] = useState<Order>("closest");
   const [search, setSearch] = useState("");
   const [count, setCount] = useState(PAGE_SIZE);
@@ -310,6 +308,11 @@ function Mine({ library, now }: { library: Loaded<LibraryList>; now: number }) {
             {list.message && <p className="warning">{list.message}</p>}
             {list.pending > 0 && (
               <p className="warning">{list.pending} more games are still to be checked, over the next few nights.</p>
+            )}
+            {flags && flags.pending > 0 && (
+              <p className="aside">
+                What’s left in {flags.pending} of these games is still being collected, over the next few nights.
+              </p>
             )}
             <div className="filters">
               <label>
@@ -330,9 +333,21 @@ function Mine({ library, now }: { library: Loaded<LibraryList>; now: number }) {
             <p className="count">
               {shown.length} {shown.length === 1 ? "game" : "games"} with achievements left
             </p>
+            <ResearchPanel
+              games={shown}
+              left={left}
+              research={research}
+              added={() => setAdded((times) => times + 1)}
+            />
             <div className="grid">
               {shown.slice(0, count).map((game) => (
-                <OwnedCard key={game.id} game={game} />
+                <OwnedCard
+                  key={game.id}
+                  game={game}
+                  flags={flags?.games[appidOf(game)]}
+                  research={research}
+                  visit={visit}
+                />
               ))}
             </div>
             <MoreButton left={shown.length - count} more={() => setCount(count + PAGE_SIZE)} />

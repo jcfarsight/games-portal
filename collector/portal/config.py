@@ -27,6 +27,11 @@ POST_MAX_AGE_HOURS = 72
 ACHIEVEMENTS_PER_RUN = 800
 ACHIEVEMENTS_REFRESH_DAYS = 30
 
+# What's left in each unfinished game: about four requests a game.
+LEFT_PER_RUN = 800
+LEFT_REFRESH_DAYS = 30
+LEFT_SECONDS = 600
+
 # AWS stops a run after 15 minutes. These keep each stage well inside that.
 ACHIEVEMENTS_SECONDS = 180
 DETAILS_SECONDS = 420

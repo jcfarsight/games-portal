@@ -1,6 +1,9 @@
-import { storeLink, type Game, type OwnedGame } from "./data";
+import { appidOf, storeLink, type Flags, type Game, type OwnedGame } from "./data";
 import { Guide } from "./Guide";
+import { Left } from "./Left";
 import { Picture } from "./Picture";
+import { countLabels, type Research } from "./research";
+import type { Loaded } from "./useList";
 import { formatDay, formatMoment, STORES, timeLeft } from "./words";
 
 function When({ game, now }: { game: Game; now: number }) {
@@ -50,9 +53,27 @@ export function GameCard({ game, now, showStore }: { game: Game; now: number; sh
   );
 }
 
-export function OwnedCard({ game }: { game: OwnedGame }) {
+interface OwnedCardProps {
+  game: OwnedGame;
+  flags?: Flags;
+  research: Loaded<Research>;
+  /** Goes up each time you come back to the page. */
+  visit: number;
+}
+
+export function OwnedCard({ game, flags, research, visit }: OwnedCardProps) {
   const left = game.total - game.unlocked;
-  const appid = game.pictureKey.replace("steam-", "");
+  const appid = appidOf(game);
+  const found = research.state === "ready" ? research.list?.games[appid] : undefined;
+  const counts = flags && countLabels(flags, found);
+  const labels = counts
+    ? [
+        counts.broken > 0 && [`${counts.broken} broken`, "bad"],
+        counts.maybeBroken > 0 && [`${counts.maybeBroken} may be broken`, "doubt"],
+        counts.addon > 0 && [`${counts.addon} ${counts.addon === 1 ? "needs" : "need"} DLC`, "bad"],
+        counts.maybeAddon > 0 && [`${counts.maybeAddon} may need DLC`, "doubt"],
+      ].filter((label) => label !== false)
+    : [];
   return (
     <article className="card">
       <Picture game={game} />
@@ -74,6 +95,16 @@ export function OwnedCard({ game }: { game: OwnedGame }) {
           <span>{game.hours > 0 ? `${game.hours} hours played` : "Not played yet"}</span>
           {game.lastPlayed > 0 && <span>Last played {formatDay(game.lastPlayed)}</span>}
         </p>
+        {labels.length > 0 && (
+          <p className="labels">
+            {labels.map(([words, kind]) => (
+              <span key={words} className={`label ${kind}`}>
+                {words}
+              </span>
+            ))}
+          </p>
+        )}
+        <Left appid={appid} found={found} research={research.state} visit={visit} />
         <Guide game={game} />
       </div>
     </article>

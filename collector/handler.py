@@ -1,11 +1,11 @@
-"""Where AWS starts the collector. The schedule sends {"job": "games"} or {"job": "library"}."""
+"""Where AWS starts the collector. The schedule sends {"job": "games"}, "library" or "left"."""
 
 import os
 import time
 
 import boto3
 
-from portal import library, pipeline
+from portal import left, library, pipeline
 from portal.storage import Storage
 
 
@@ -22,8 +22,8 @@ def read_keys(client, prefix):
 
 def handler(event, context):
     job = (event or {}).get("job")
-    if job not in ("games", "library"):
-        raise ValueError('the job must be "games" or "library"')
+    if job not in ("games", "library", "left"):
+        raise ValueError('the job must be "games", "library" or "left"')
     storage = Storage(
         boto3.client("s3"), os.environ["WEB_BUCKET"], os.environ["STATE_BUCKET"]
     )
@@ -32,7 +32,8 @@ def handler(event, context):
     if job == "games":
         result = pipeline.run(storage, now, itad_key=keys.get("itad-key"))
     else:
-        result = library.run(
+        job_for_owned = library if job == "library" else left
+        result = job_for_owned.run(
             storage, now, steam_key=keys.get("steam-key"), steam_id=keys.get("steam-id")
         )
     print({"job": job, **result}, flush=True)

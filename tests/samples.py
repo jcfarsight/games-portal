@@ -1,7 +1,9 @@
 """Answers in the shapes the real services sent on 29 December 2026."""
 
+import importlib.util
 import json
 import urllib.parse
+from pathlib import Path
 
 from portal import steam, web
 
@@ -61,6 +63,18 @@ def raw_details(appid, name="Paper Trains", **changes):
             "pegi": {"rating": "3", "descriptors": "", "required_age": "3"},
         },
         "header_image": cover_address(appid),
+        **changes,
+    }
+
+
+def guide(number, title="Every achievement", appid=1, **changes):
+    return {
+        "result": 1,
+        "publishedfileid": str(number),
+        "consumer_appid": appid,
+        "file_type": 9,
+        "title": title,
+        "banned": False,
         **changes,
     }
 
@@ -130,6 +144,9 @@ class Internet:
         self.itad_ids = {}
         self.owned = []
         self.unlocked = {}
+        self.names = {}  # {appid: {number: (name, description)}}, for achievements
+        self.shares = {}  # {appid: {number: percentage}}
+        self.guides = []
         self.cover = JPEG
         self.down = set()  # parts of addresses that fail
         self.asked = []
@@ -154,6 +171,9 @@ class Internet:
         if "/rss/" in parts.path:
             return self.posts
         return json.dumps(self.answer(parts, query, data)).encode()
+
+    def guides_for(self, appid):
+        return [raw for raw in self.guides if raw["consumer_appid"] == appid]
 
     def answer(self, parts, query, data):
         sent = json.loads(query.get("input_json", "{}"))
@@ -190,5 +210,45 @@ class Internet:
                 body = json.dumps({"playerstats": {"error": "Requested app has no stats", "success": False}})
                 raise web.FetchError("answered 400", 400, body.encode())
             listed = [{"apiname": str(n), "achieved": int(n < done)} for n in range(total)]
+            if "l" in query:
+                names = self.names.get(int(query["appid"]), {})
+                for n, entry in enumerate(listed):
+                    entry["name"], entry["description"] = names.get(n, (f"Number {n}", f"Do thing {n}."))
             return {"playerstats": {"success": True, "achievements": listed}}
+        if parts.path.startswith("/ISteamUserStats/GetGlobalAchievementPercentagesForApp"):
+            shares = self.shares.get(int(query["gameid"]), {})
+            listed = [{"name": str(n), "percent": str(share)} for n, share in shares.items()]
+            return {"achievementpercentages": {"achievements": listed}}
+        if parts.path.startswith("/IPublishedFileService/QueryFiles"):
+            assert query["key"] and sent["filetype"] == 11 and sent["return_details"]
+            assert sent["requiredtags"] == ["Achievements", "English"] and sent["match_all_tags"]
+            found = self.guides_for(sent["appid"])
+            return {"response": {"total": len(found), "publishedfiledetails": found}}
         raise AssertionError(f"no answer prepared for {parts.path}")
+
+
+ROOT = Path(__file__).parent.parent
+
+
+def load(folder):
+    spec = importlib.util.spec_from_file_location(f"{folder}_handler", ROOT / folder / "handler.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def call(api, method, path, body=None, content_type="application/json"):
+    answer = api.handler(
+        {
+            "requestContext": {"http": {"method": method}},
+            "rawPath": path,
+            "headers": {"Content-Type": content_type},
+            "body": body if isinstance(body, str) else json.dumps(body),
+        },
+        None,
+    )
+    return answer["statusCode"], json.loads(answer["body"])
+
+
+def names(client, bucket):
+    return [entry["Key"] for entry in client.list_objects_v2(Bucket=bucket).get("Contents", [])]

@@ -5,7 +5,8 @@ code are public, but everything in it is behind a password. It shows:
 
 - **Free now:** games that can be claimed for free on Steam, Epic and GOG
 - **New on Steam:** free games released in the last 30 days, newest first, up to 600
-- **My unfinished games:** owned Steam games with achievements still to earn
+- **My unfinished games:** owned Steam games with achievements still to earn, which ones are
+  left, and what's known about getting them
 
 Every game has its official age ratings with the reasons, and links to fuller parents'
 guides.
@@ -62,17 +63,73 @@ To change it:
   `PICTURE_CHECKS` in `collector/portal/covers.py`. Covers that are already saved go through it
   too.
 
+## What's left in each game
+
+Every night, a job fills in from Steam's Web API the achievements left in each unfinished game: the name,
+Steam's description, how many of the game's players have it, and the best rated guides. Nobody
+has checked any of that, so it only ever leads to a "may":
+
+| Label | What it rests on |
+| --- | --- |
+| **May be broken** | Steam shows 0.0% of players have it, in a game where at least 1% have another one. A low percentage alone means rare, so it gets no label. |
+| **May need DLC** | The achievement's name or description names one of the game's DLC. |
+| **Broken**, or **May be broken** with a reason | Somebody looked it up. The reason, the sources and the day are shown with it. |
+| **Needs DLC** | The same. |
+| No label, and "Nobody has looked up…" | Nothing is known either way. |
+
+Each game is asked about again when you earn something in it, when its DLC changes, and every 30
+days. After a fix to how games are looked up, raise `LOOK_UP_VERSION` in
+`collector/portal/left.py`, and they are all asked about again.
+
+There are no achievement pictures. Names and descriptions with sexual words are held back, with
+the same word list as the covers, and so are guides with them in the title.
+
+### Looking things up
+
+Hints, and whether something is really broken, are in guides and forum threads. Steam's
+[agreement](https://store.steampowered.com/subscriber_agreement/) rules out programs using its
+pages (the Web API has its own terms), and the robots file of Steam Hunters, which tracks this,
+turned away the program that tried it. So the nightly job reads no guides, forums or trackers. Instead, **Hints, broken achievements and DLC** on the page makes a file of what still
+needs looking up, up to 20 games at a time. Somebody, such as Claude, reads up on them and sends a file back:
+
+```json
+{
+  "version": 1,
+  "games": {
+    "10": {
+      "ACH_LAST_TRAIN": {
+        "checked": "2027-01-31",
+        "hint": "Stay on the coast line until it ends.",
+        "broken": "maybe",
+        "why": "Three players say it stopped working after the March 2024 update.",
+        "addon": null,
+        "sources": [{ "title": "Bug thread", "url": "https://steamcommunity.com/app/10/discussions/0/1/" }]
+      }
+    }
+  }
+}
+```
+
+Only `checked` is always needed. `broken` is `yes`, `maybe` or `no`. `addon` is
+`{ "name": "...", "appid": 123 }`, or `null` when no DLC is needed. Anything that wasn't found out
+is left out, and stays unknown on the page. `api/research.py` refuses a file that calls something
+broken without a `why`, or gives a hint, a fault or a DLC without a source. Hints are written in the writer's
+own words, with a link to the guide they came from.
+
+A new file adds to what's there, and replaces what it has in common with it. Neither file belongs
+in this repository, because they show which games you own.
+
 ## How it fits together
 
 ```
 page (GitHub Pages) -> CloudFront (login) -> S3 <- collector (Lambda) <- schedule
-                                          -> api (Lambda), for Hide this
+                                          -> api (Lambda), for the buttons
 ```
 
 | Folder | What's in it |
 | --- | --- |
-| `collector/` | Python that collects and checks games. Runs every 6 hours, and nightly for achievements. |
-| `api/` | Python behind the Hide this button |
+| `collector/` | Python that collects and checks games. Runs every 6 hours, and twice a night for achievements. |
+| `api/` | Python behind Hide this and the research file |
 | `web/` | The page, in React and TypeScript. GitHub publishes it after every push to `main`, once the tests pass. |
 | `infra/` | The AWS set-up, in Terraform |
 | `scripts/` | Set-up and release |
@@ -82,15 +139,15 @@ There is one environment, production.
 ## What's public and what isn't
 
 - **Public:** this repository, the empty page, and the AWS address it talks to.
-- **Behind the password:** the game lists, your Steam library, the covers and the list of
-  pictures you've hidden. CloudFront checks the password before anything in AWS answers.
+- **Behind the password:** the game lists, your Steam library, the achievements left in it, the
+  research, the covers and the list of pictures you've hidden. CloudFront checks the password before anything in AWS answers.
 - **Only on your computer or in AWS:** the Steam key and ID, the AWS account number, and a hash of
   the password.
 
 The password is random and 25 characters long, so guessing it isn't practical. The page keeps it
 in the browser until you sign out in Settings, though Safari forgets it after a week without a
 visit. Browsers share that storage between all pages on `jcfarsight.github.io`, so any script
-running on another of your pages there could read it, see your lists and change what's hidden.
+running on another of your pages there could read it, see your lists, and change what's hidden or the research.
 Only put scripts you trust on those.
 
 ## Setting it up
@@ -171,6 +228,10 @@ it. They aren't in GitHub. Running the set-up there works too, but it makes a ne
   out new keys until early 2027. The code for it is in `collector/portal/stores.py` and has
   only been tested against its documentation. It switches on when there is a key at
   `/games-portal/itad-key` in AWS Parameter Store.
+
+- Store page details and the two group feeds come from Steam addresses outside its Web API, which
+  its agreement doesn't clearly allow programs to read. Without them there are no age ratings,
+  covers, DLC labels or GOG giveaways.
 
 ## Tests
 

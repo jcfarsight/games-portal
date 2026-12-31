@@ -1,6 +1,6 @@
 /** The list of pictures you've hidden. It's kept in AWS, so every device agrees. */
 
-import { askAws } from "./aws";
+import { askAws, tellAws } from "./aws";
 
 async function readList(answer: Response): Promise<Set<string>> {
   if (!answer.ok) throw new Error(`the hidden list answered ${answer.status}`);
@@ -13,11 +13,6 @@ async function readList(answer: Response): Promise<Set<string>> {
 
 export async function getHidden(): Promise<Set<string>> {
   return readList(await askAws("/api/hidden", { cache: "no-store" }));
-}
-
-async function hash(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 const UNSAVED = "games-portal-unsaved";
@@ -45,13 +40,5 @@ export function noteUnsaved(key: string, unsaved: boolean): void {
 }
 
 export async function setHidden(key: string, hide: boolean): Promise<Set<string>> {
-  const body = JSON.stringify({ key });
-  return readList(
-    await askAws(hide ? "/api/hide" : "/api/show", {
-      method: "POST",
-      // CloudFront needs the hash to pass a request with a body on to AWS Lambda.
-      headers: { "content-type": "application/json", "x-amz-content-sha256": await hash(body) },
-      body,
-    }),
-  );
+  return readList(await tellAws(hide ? "/api/hide" : "/api/show", { key }));
 }

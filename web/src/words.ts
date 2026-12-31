@@ -46,3 +46,17 @@ export function tileHue(title: string): number {
   for (const character of title) sum = (sum * 31 + (character.codePointAt(0) ?? 0)) % 360;
   return sum;
 }
+
+const DATE = { day: "numeric", month: "short", year: "numeric" } as const;
+const date = new Intl.DateTimeFormat("en-NZ", DATE);
+const dayOnly = new Intl.DateTimeFormat("en-NZ", { ...DATE, timeZone: "UTC" });
+export const formatDate = (seconds: number) => date.format(seconds * 1000);
+
+/** For a day without a time, such as 2027-01-31, which is the same day everywhere. */
+export function formatDayOnly(day: string): string {
+  const moment = Date.parse(`${day}T00:00:00Z`);
+  return Number.isNaN(moment) ? "an unknown day" : dayOnly.format(moment);
+}
+
+/** Steam rounds to one decimal place, so 0.0% can still be a few people. */
+export const formatShare = (share: number) => (share < 0.1 ? "Fewer than 0.1%" : `${share.toFixed(1)}%`);

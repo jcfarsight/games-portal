@@ -1,4 +1,4 @@
-import type { Game, GamesList, LibraryList, OwnedGame } from "./data";
+import type { Achievement, Game, GamesList, LeftInGame, LibraryList, OwnedGame } from "./data";
 
 export const NOW = Math.floor(Date.now() / 1000);
 
@@ -47,4 +47,21 @@ export function gamesList(changes: Partial<GamesList> = {}): GamesList {
 
 export function libraryList(changes: Partial<LibraryList> = {}): LibraryList {
   return { version: 1, generated: NOW - 60, checked: NOW - 60, message: "", pending: 0, games: [], ...changes };
+}
+
+export function achievement(changes: Partial<Achievement> = {}): Achievement {
+  return {
+    id: "ACH_1",
+    name: "Last Train",
+    description: "Reach the end of the line.",
+    covered: false,
+    share: 12.3,
+    nobody: false,
+    addon: null,
+    ...changes,
+  };
+}
+
+export function leftInGame(changes: Partial<LeftInGame> = {}): LeftInGame {
+  return { version: 1, checked: NOW - 60, left: [achievement()], guides: [], ...changes };
 }

@@ -38,5 +38,6 @@ export default defineConfig({
   ],
   // Inlined files would need looser security rules, so nothing is inlined.
   build: { assetsInlineLimit: 0, modulePreload: { polyfill: false } },
-  test: { environment: "jsdom", restoreMocks: true, unstubGlobals: true },
+  // Where the page is read. GitHub's own clock is on UTC, which hides mistakes with days.
+  test: { env: { TZ: "Pacific/Auckland" }, environment: "jsdom", restoreMocks: true, unstubGlobals: true },
 });
