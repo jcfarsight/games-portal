@@ -335,7 +335,7 @@ function Mine({ library, visit, now }: { library: Loaded<LibraryList>; visit: nu
             </p>
             <ResearchPanel
               games={shown}
-              flags={flags}
+              left={left}
               research={research}
               added={() => setAdded((times) => times + 1)}
             />

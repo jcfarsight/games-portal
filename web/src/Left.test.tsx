@@ -150,6 +150,13 @@ it("says what was looked for and not found", async () => {
   expect(box.textContent).toContain("Nothing found on whether it needs a DLC.");
 });
 
+it("doesn't say there's nothing to look up when the lists can't be read", async () => {
+  answers["/data/left.json"] = { status: 500 };
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Download the list" }));
+  await screen.findByText("That didn’t work. Try again in a minute.");
+});
+
 it("doesn't say nobody has looked when the research can't be read", async () => {
   answers["/data/research.json"] = { status: 500 };
   await open();

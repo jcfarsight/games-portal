@@ -37,7 +37,7 @@ function List({ appid, found, research, visit }: Props) {
   if (loaded.state === "loading") return <p>Loading…</p>;
   if (loaded.state === "failed") return <p>This couldn’t be loaded. Close it and open it to try again.</p>;
   const { list } = loaded;
-  if (!list) return <p>Not collected yet. It should be here within a few nights.</p>;
+  if (!list) return <p>Not collected yet. It usually takes a few nights, and Steam doesn’t share it for a game you’ve marked private.</p>;
   return (
     <>
       {list.left.length === 0 && <p>Nothing. You’ve earned them all since the last update.</p>}
@@ -81,13 +81,13 @@ function Line({ appid, one, found, known }: { appid: string; one: Achievement; f
       {!one.covered && found?.hint && <p className="hint">{found.hint}</p>}
       <Broken one={one} found={found} />
       <Addon one={one} found={found} />
-      {!one.covered && (
-        <p className="share">
-          {found && <Sources found={found} />}
-          {!found && known && "Nobody has looked up hints, faults or DLC for this one yet. "}
+      <p className="share">
+        {found && <Sources found={found} />}
+        {!found && known && !one.covered && "Nobody has looked up hints, faults or DLC for this one yet. "}
+        {!one.covered && (
           <Away to={discussionsLink(appid, `${one.name} achievement`)}>Search the discussions</Away>
-        </p>
-      )}
+        )}
+      </p>
     </li>
   );
 }

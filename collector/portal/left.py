@@ -50,19 +50,23 @@ def _due(games, known, details, now):
     ]
 
 
+def _plain(name):
+    return re.sub("[™®©]", "", name).replace("’", "'").strip()
+
+
 def addon_named_in(text, title, addons):
     """The DLC that an achievement's own words name, or None.
 
     "Rain World: Downpour" is looked for as "Downpour", with its capital, so that an
     everyday word in a sentence doesn't count.
     """
-    start = re.compile(rf"{re.escape(re.sub('[™®©]', '', title).strip())}(?!\w)[\s:–—-]*", re.I)
+    start = re.compile(rf"{re.escape(_plain(title))}(?!\w)[\s:–—-]*", re.I)
     for addon in addons:
-        name = start.sub("", re.sub("[™®©]", "", addon.name).strip(), count=1).strip()
+        name = start.sub("", _plain(addon.name), count=1).strip()
         name = _KIND.sub("", name)
         if len(name) < 4 or _EXTRAS.search(name) or words.is_sexual(addon.name):
             continue
-        if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text):
+        if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", _plain(text)):
             return {"appid": addon.appid, "name": addon.name}
     return None
 
@@ -88,19 +92,21 @@ def _reason(error):
     return error if known else type(error).__name__
 
 
-def look_up(game, addon_ids, key, steam_id):
-    """(what the page shows for one game, whether every part of it was there)"""
+def look_up(game, addon_ids, key, steam_id, last_file):
+    """(what the page shows for one game, whether every part of it was there)
+
+    last_file: reads what was published last time, which stands in for a missing part.
+    """
     appid = game["appid"]
     achievements = steam.achievements_left(key, steam_id, appid)
-    complete = True
+    missing = set()
 
     def optional(name, ask, otherwise):
-        nonlocal complete
         try:
             return ask()
         except Exception as error:  # the list is worth having without this part
             pipeline.log(f"{name} for {appid}: {_reason(error)}")
-            complete = False
+            missing.add(name)
             return otherwise
 
     shares = optional("percentages", lambda: steam.shares(appid), {})
@@ -110,9 +116,20 @@ def look_up(game, addon_ids, key, steam_id):
     left = [
         _entry(one, shares.get(one.id), most, game["title"], addons) for one in achievements
     ]
+    if missing:
+        last = last_file() or {}
+        before = {entry["id"]: entry for entry in last.get("left") or []}
+        for entry in left:
+            old = before.get(entry["id"]) or {}
+            if "percentages" in missing and old:
+                entry["share"], entry["nobody"] = old["share"], old["nobody"]
+            if "DLC" in missing and old:
+                entry["addon"] = old["addon"]
+        if "guides" in missing:
+            guides = last.get("guides") or []
     # The easiest first. Those without a percentage go last.
     left.sort(key=lambda entry: (entry["share"] is None, -(entry["share"] or 0), entry["name"]))
-    return {"left": left, "guides": guides}, complete
+    return {"left": left, "guides": guides}, not missing
 
 
 def run(storage, now, *, steam_key=None, steam_id=None, clock=time.monotonic):
@@ -135,7 +152,13 @@ def run(storage, now, *, steam_key=None, steam_id=None, clock=time.monotonic):
         appid = game["appid"]
         addons = _addons(details, appid)
         try:
-            found, complete = look_up(game, addons or [], steam_key, steam_id)
+            found, complete = look_up(
+                game,
+                addons or [],
+                steam_key,
+                steam_id,
+                lambda appid=appid: storage.read_published(f"left/{appid}"),
+            )
         except Exception as error:  # one odd game must not stop the rest
             pipeline.log(f"achievements left in {appid}: {_reason(error)}")
             known[str(appid)] = {**known.get(str(appid), {}), "tried": now}

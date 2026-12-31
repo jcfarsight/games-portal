@@ -12,6 +12,9 @@ GAMES = 5000
 ACHIEVEMENTS = 1000  # in one game
 APPID = re.compile(r"[1-9][0-9]{0,9}")
 
+# Stricter than the browser is, so that every source saved can also be shown.
+HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]")
+
 
 class Refused(Exception):
     """What's wrong with the file, in words for the page."""
@@ -53,7 +56,7 @@ def _address(value, where):
             and parts.scheme == "https"
             and parts.username is None
             and parts.port is None
-            and "." in (parts.hostname or "")
+            and HOST.fullmatch(parts.hostname or "")
         )
     except (TypeError, ValueError, AttributeError):
         fine = False

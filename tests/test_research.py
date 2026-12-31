@@ -81,6 +81,8 @@ def with_source(url):
         (with_source("https://example.com:99999/"), "https"),
         (with_source("https://exam\nple.com/"), "https"),
         (with_source("https://[/"), "https"),
+        (with_source("https://ex%zz.com/a"), "https"),
+        (with_source("https://1.2.3.999/"), "https"),
         (with_source("https://example.com/\ud800"), "https"),
         (with_source(None), "https"),
         ("broken", "shape"),

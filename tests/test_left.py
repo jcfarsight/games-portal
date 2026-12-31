@@ -133,6 +133,7 @@ def test_a_dlc_named_in_the_description_is_pointed_out(internet, run, storage):
         ("C++ (2020)", "C++ (2020) Night+", "Win at Night+ now", True),
         ("Rain", "Rain - Winter", "Winters are long", False),
         ("Rain", "Rain: Downpour Expansion Pack", "Survive in Downpour", True),
+        ("Rain’s End", "Rain's End: Miner's Way", "Walk the Miner’s Way", True),
         ("Rain", "Rain: Downpour DLC", "Survive in Downpour", True),
         ("Rain", "Rain: Naked Night", "Survive the Naked Night", False),
     ],
@@ -178,6 +179,18 @@ def test_a_missing_part_does_not_cost_the_list_and_is_tried_again_in_a_week(inte
     assert asked(internet, 1) == 1
     game = run(NOW + 7 * DAY)[2]
     assert game["guides"] and game["left"][0]["share"]
+
+
+def test_a_part_that_goes_missing_later_is_kept_from_last_time(internet, run, storage):
+    details(storage, 1, [900])
+    internet.owned_items = [raw_item(900, "Paper Trains: Night Mail", type=4)]
+    internet.names[1] = {1: ("Late", "Finish Night Mail.")}
+    before = run()[2]
+    internet.down = {"GetGlobalAchievementPercentages", "QueryFiles", "GetItems"}
+    result, summary, game = run(NOW + (config.LEFT_REFRESH_DAYS + 1) * DAY)
+    assert game["checked"] != before["checked"]
+    assert (game["left"], game["guides"]) == (before["left"], before["guides"])
+    assert summary["games"]["1"] == {"left": ["1", "2", "3"], "nobody": ["3"], "addon": ["1"]}
 
 
 def test_a_failure_keeps_the_last_file(internet, run):
