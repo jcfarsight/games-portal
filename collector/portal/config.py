@@ -27,7 +27,7 @@ POST_MAX_AGE_HOURS = 72
 ACHIEVEMENTS_PER_RUN = 800
 ACHIEVEMENTS_REFRESH_DAYS = 30
 
-# What's left in each unfinished game: up to four requests a game.
+# What's left in each unfinished game: about four requests a game.
 LEFT_PER_RUN = 800
 LEFT_REFRESH_DAYS = 30
 LEFT_SECONDS = 600

@@ -1,8 +1,9 @@
-import { appidOf, storeLink, type Game, type LeftList, type OwnedGame } from "./data";
+import { appidOf, storeLink, type Flags, type Game, type OwnedGame } from "./data";
 import { Guide } from "./Guide";
 import { Left } from "./Left";
 import { Picture } from "./Picture";
-import type { ResearchedGame } from "./research";
+import { countLabels, type Research } from "./research";
+import type { Loaded } from "./useList";
 import { formatDay, formatMoment, STORES, timeLeft } from "./words";
 
 function When({ game, now }: { game: Game; now: number }) {
@@ -54,13 +55,17 @@ export function GameCard({ game, now, showStore }: { game: Game; now: number; sh
 
 interface OwnedCardProps {
   game: OwnedGame;
-  counts?: LeftList["games"][string];
-  research?: ResearchedGame;
+  flags?: Flags;
+  research: Loaded<Research>;
+  /** Goes up each time you come back to the page. */
+  visit: number;
 }
 
-export function OwnedCard({ game, counts, research }: OwnedCardProps) {
+export function OwnedCard({ game, flags, research, visit }: OwnedCardProps) {
   const left = game.total - game.unlocked;
   const appid = appidOf(game);
+  const found = research.state === "ready" ? research.list?.games[appid] : undefined;
+  const counts = flags && countLabels(flags, found);
   const labels = counts
     ? [
         counts.broken > 0 && [`${counts.broken} broken`, "bad"],
@@ -99,7 +104,7 @@ export function OwnedCard({ game, counts, research }: OwnedCardProps) {
             ))}
           </p>
         )}
-        <Left game={game} research={research} />
+        <Left appid={appid} found={found} research={research.state} visit={visit} />
         <Guide game={game} />
       </div>
     </article>

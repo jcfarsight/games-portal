@@ -93,12 +93,20 @@ export interface LeftInGame {
   guides: { id: string; title: string }[];
 }
 
-/** How many of the achievements left in each game have a label, by Steam's number for it. */
+/** Which of the achievements left in a game Steam's numbers say something about, by id. */
+export interface Flags {
+  /** All that can be looked up. */
+  left: string[];
+  nobody: string[];
+  addon: string[];
+}
+
+/** The flags for each game, by Steam's number for it. */
 export interface LeftList {
   version: 1;
   generated: number;
   pending: number;
-  games: Record<string, { broken: number; maybeBroken: number; addon: number; maybeAddon: number }>;
+  games: Record<string, Flags>;
 }
 
 /** Only our own checked copies, named after the game and their contents. */

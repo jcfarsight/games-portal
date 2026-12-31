@@ -6,7 +6,7 @@
  */
 
 import { tellAws } from "./aws";
-import { appidOf, getLeftIn, getResearch, type OwnedGame } from "./data";
+import { appidOf, getLeftIn, getResearch, type Flags, type LeftList, type OwnedGame } from "./data";
 
 export interface Finding {
   /** The day it was looked up, such as 2027-01-31. */
@@ -30,19 +30,35 @@ export interface Research {
 const GAMES_AT_ONCE = 20;
 const ACHIEVEMENTS_AT_ONCE = 300;
 
+/**
+ * How many of the achievements left in a game have each label. What was looked up replaces
+ * what Steam's numbers could only suggest.
+ */
+export function countLabels(flags: Flags, found: ResearchedGame = {}) {
+  const counts = { broken: 0, maybeBroken: 0, addon: 0, maybeAddon: 0 };
+  for (const id of new Set([...flags.left, ...flags.nobody, ...flags.addon])) {
+    const { broken = flags.nobody.includes(id) ? "maybe" : "no", addon } = found[id] ?? {};
+    if (broken === "yes") counts.broken += 1;
+    if (broken === "maybe") counts.maybeBroken += 1;
+    if (addon) counts.addon += 1;
+    if (addon === undefined && flags.addon.includes(id)) counts.maybeAddon += 1;
+  }
+  return counts;
+}
+
 /** The first games in this order with something that hasn't been looked up. */
-export async function gamesToResearch(games: OwnedGame[], research: Research | null) {
+export async function gamesToResearch(games: OwnedGame[], flags: LeftList | null, research: Research | null) {
   const wanted = [];
   let count = 0;
   for (const game of games) {
     const appid = appidOf(game);
     const known = research?.games[appid] ?? {};
-    // Nothing earned since, and everything looked up, so there's no need to ask AWS.
-    if (Object.keys(known).length >= game.total) continue;
+    const ids = new Set(flags?.games[appid]?.left.filter((id) => !Object.hasOwn(known, id)));
+    if (ids.size === 0) continue;
+    if (count > 0 && count + ids.size > ACHIEVEMENTS_AT_ONCE) break;
     const list = await getLeftIn(appid);
-    const left = (list?.left ?? []).filter((one) => !one.covered && !Object.hasOwn(known, one.id));
+    const left = (list?.left ?? []).filter((one) => ids.has(one.id));
     if (left.length === 0) continue;
-    if (count > 0 && count + left.length > ACHIEVEMENTS_AT_ONCE) break;
     count += left.length;
     wanted.push({
       appid: Number(appid),
@@ -55,21 +71,30 @@ export async function gamesToResearch(games: OwnedGame[], research: Research | n
   return wanted;
 }
 
-/** Adds a file of answers to what's already saved. Says how many games were in it. */
-export async function addResearch(file: Blob): Promise<number> {
-  let added: Record<string, ResearchedGame>;
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The games in a file of answers. api/research.py checks what's inside each of them. */
+function readAnswers(text: string): Record<string, ResearchedGame> {
+  let file: unknown;
   try {
-    added = (JSON.parse(await file.text()) as Research).games;
+    file = JSON.parse(text);
   } catch {
+    file = null;
+  }
+  const games = isObject(file) ? file.games : null;
+  if (!isObject(games) || Object.keys(games).length === 0 || !Object.values(games).every(isObject)) {
     throw new Problem("That file isn’t a list of answers.");
   }
-  if (typeof added !== "object" || added === null) throw new Problem("That file isn’t a list of answers.");
+  return games as Record<string, ResearchedGame>;
+}
+
+/** Adds a file of answers to what's already saved. Says how many games were in it. */
+export async function addResearch(file: Blob): Promise<number> {
+  const added = readAnswers(await file.text());
   // Read again first, so that nothing added from another device is lost.
-  const saved = (await getResearch())?.games ?? {};
-  const games = { ...saved };
-  for (const [appid, game] of Object.entries(added)) {
-    games[appid] = { ...saved[appid], ...game };
-  }
+  const games = { ...(await getResearch())?.games };
+  for (const [appid, found] of Object.entries(added)) games[appid] = { ...games[appid], ...found };
   const answer = await tellAws("/api/research", { games });
   if (answer.status === 400) throw new Problem(((await answer.json()) as { error: string }).error);
   if (!answer.ok) throw new Error(`the research answered ${answer.status}`);

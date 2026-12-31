@@ -1,9 +1,9 @@
 """The second nightly job: which achievements are left in each unfinished game.
 
-It starts from the list that library.py has just published. Everything here comes from
-Steam's Web API, so nobody has judged it: it can say that hardly anyone has an achievement,
-or that its description names a DLC, and no more than that. Hints, and whether something is
-really broken, come from the research you add on the page. See README.md.
+It starts from the list that library.py has just published, and asks Steam's Web API about
+each game. Nobody has judged the answers: they can say that hardly anyone has an achievement,
+or that its own words name a DLC, and no more than that. Hints, and whether something is really
+broken, come from the research you add on the page. See README.md.
 """
 
 import re
@@ -15,6 +15,10 @@ from . import config, pipeline, steam, web, words
 _EXTRAS = re.compile(
     r"\b(?:soundtrack|ost|art ?book|wallpapers?|supporter|donation|season pass|upgrade|bundle)\b", re.I
 )
+
+
+# "Rain: Downpour Expansion" is called Downpour in the game.
+_KIND = re.compile(r"(?:\s+(?:dlc|expansion(?: pack)?))+$", re.I)
 
 
 def _addons(details, appid):
@@ -55,6 +59,7 @@ def addon_named_in(text, title, addons):
     start = re.compile(rf"{re.escape(re.sub('[™®©]', '', title).strip())}(?!\w)[\s:–—-]*", re.I)
     for addon in addons:
         name = start.sub("", re.sub("[™®©]", "", addon.name).strip(), count=1).strip()
+        name = _KIND.sub("", name)
         if len(name) < 4 or _EXTRAS.search(name) or words.is_sexual(addon.name):
             continue
         if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text):
@@ -77,6 +82,12 @@ def _entry(achievement, share, others, title, addons):
     }
 
 
+def _reason(error):
+    # Only these two are known to keep the key out of their message.
+    known = isinstance(error, (web.FetchError, steam.LibraryError))
+    return error if known else type(error).__name__
+
+
 def look_up(game, addon_ids, key, steam_id):
     """(what the page shows for one game, whether every part of it was there)"""
     appid = game["appid"]
@@ -87,8 +98,8 @@ def look_up(game, addon_ids, key, steam_id):
         nonlocal complete
         try:
             return ask()
-        except web.FetchError as error:
-            pipeline.log(f"{name} for {appid}: {error}")
+        except Exception as error:  # the list is worth having without this part
+            pipeline.log(f"{name} for {appid}: {_reason(error)}")
             complete = False
             return otherwise
 
@@ -102,24 +113,6 @@ def look_up(game, addon_ids, key, steam_id):
     # The easiest first. Those without a percentage go last.
     left.sort(key=lambda entry: (entry["share"] is None, -(entry["share"] or 0), entry["name"]))
     return {"left": left, "guides": guides}, complete
-
-
-def _count(saved, research):
-    """How many of the achievements left in a game have each label.
-
-    What was researched replaces what this job could only suspect.
-    """
-    counts = {"broken": 0, "maybeBroken": 0, "addon": 0, "maybeAddon": 0}
-    for one in saved.get("left") or []:
-        found = research.get(one["id"]) or {}
-        broken = found.get("broken") or ("maybe" if one["nobody"] else "no")
-        if broken != "no":
-            counts["broken" if broken == "yes" else "maybeBroken"] += 1
-        if "addon" in found:
-            counts["addon"] += bool(found["addon"])
-        else:
-            counts["maybeAddon"] += one["addon"]
-    return counts
 
 
 def run(storage, now, *, steam_key=None, steam_id=None, clock=time.monotonic):
@@ -143,8 +136,8 @@ def run(storage, now, *, steam_key=None, steam_id=None, clock=time.monotonic):
         addons = _addons(details, appid)
         try:
             found, complete = look_up(game, addons or [], steam_key, steam_id)
-        except (web.FetchError, steam.LibraryError) as error:
-            pipeline.log(f"achievements left in {appid}: {error}")
+        except Exception as error:  # one odd game must not stop the rest
+            pipeline.log(f"achievements left in {appid}: {_reason(error)}")
             known[str(appid)] = {**known.get(str(appid), {}), "tried": now}
             failures += 1
             if failures == 10:
@@ -161,23 +154,23 @@ def run(storage, now, *, steam_key=None, steam_id=None, clock=time.monotonic):
             "again": now + (config.LEFT_REFRESH_DAYS if complete else 7) * 86400,
             "listed": [game["unlocked"], game["total"]],
             "addons": addons,
-            "left": [
-                {"id": one["id"], "nobody": one["nobody"], "addon": bool(one["addon"])}
-                for one in found["left"]
-            ],
+            "flags": {
+                # Those that can be looked up, which takes a name.
+                "left": [one["id"] for one in found["left"] if not one["covered"]],
+                "nobody": [one["id"] for one in found["left"] if one["nobody"]],
+                "addon": [one["id"] for one in found["left"] if one["addon"]],
+            },
         }
 
     storage.write_state("left", {"version": pipeline.STATE_VERSION, "games": known})
-    # {game: {achievement: what was found out}}, saved by the page.
-    research = (storage.read_published("research") or {}).get("games") or {}
-    pending = sum(1 for appid in listed if "checked" not in known.get(appid, {}))
+    pending = sum(1 for appid in listed if appid not in known)
     storage.publish(
         "left",
         {
             "version": 1,
             "generated": now,
             "pending": pending,
-            "games": {appid: _count(saved, research.get(appid) or {}) for appid, saved in known.items()},
+            "games": {appid: saved["flags"] for appid, saved in known.items() if "flags" in saved},
         },
     )
     for appid in storage.left():

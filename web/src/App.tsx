@@ -25,6 +25,7 @@ import {
   type Settings,
 } from "./settings";
 import { useHidden } from "./useHidden";
+import { useList, type Loaded } from "./useList";
 import { formatMoment } from "./words";
 
 const PAGES = { now: "Free now", new: "New on Steam", mine: "My unfinished games", settings: "Settings" };
@@ -34,23 +35,6 @@ const AMAZON_CLAIMS = "https://luna.amazon.com/claims";
 const STALE_AFTER = 24 * 3600;
 const PICTURES_LAST = 7 * 24 * 3600;
 const PAGE_SIZE = 60;
-
-type Loaded<T> = { state: "loading" } | { state: "failed" } | { state: "ready"; list: T | null };
-
-/** Reads a list now, and again on each later visit. */
-function useList<T>(get: () => Promise<T | null>, visit: number): Loaded<T> {
-  const [loaded, setLoaded] = useState<Loaded<T>>({ state: "loading" });
-  useEffect(() => {
-    get().then(
-      (list) => setLoaded({ state: "ready", list }),
-      () => setLoaded((current) => (current.state === "ready" ? current : { state: "failed" })),
-    );
-  }, [get, visit]);
-  return loaded;
-}
-
-/** What's in a list that the page can do without. */
-const listIn = <T,>(loaded: Loaded<T>): T | null => (loaded.state === "ready" ? loaded.list : null);
 
 /** Goes up by one each time you come back to the page, so nothing on it gets old. */
 function useVisit(): number {
@@ -80,9 +64,6 @@ function Portal() {
   const visit = useVisit();
   const games = useList<GamesList>(getGames, visit);
   const library = useList<LibraryList>(getLibrary, visit);
-  const left = useList<LeftList>(getLeft, visit);
-  const [added, setAdded] = useState(0);
-  const research = useList<Research>(getResearch, visit + added);
   const { hidden, hide, show, notice, unsaved } = useHidden(visit);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
 
@@ -131,15 +112,7 @@ function Portal() {
         </div>
         {page === "now" && <FreeNow games={games} now={now} />}
         {page === "new" && <NewOnSteam games={games} now={now} settings={settings} change={change} />}
-        {page === "mine" && (
-          <Mine
-            library={library}
-            left={listIn(left)}
-            research={listIn(research)}
-            researchAdded={() => setAdded((count) => count + 1)}
-            now={now}
-          />
-        )}
+        {page === "mine" && <Mine library={library} visit={visit} now={now} />}
         {page === "settings" && (
           <SettingsPage
             settings={settings}
@@ -312,15 +285,12 @@ export function inOrder(games: OwnedGame[], order: Order): OwnedGame[] {
   return games.toSorted((a, b) => by[order](a, b) || a.title.localeCompare(b.title));
 }
 
-interface MineProps {
-  library: Loaded<LibraryList>;
-  left: LeftList | null;
-  research: Research | null;
-  researchAdded: () => void;
-  now: number;
-}
-
-function Mine({ library, left, research, researchAdded, now }: MineProps) {
+function Mine({ library, visit, now }: { library: Loaded<LibraryList>; visit: number; now: number }) {
+  const left = useList<LeftList>(getLeft, visit);
+  const [added, setAdded] = useState(0);
+  const research = useList<Research>(getResearch, visit + added);
+  // The page can do without this one.
+  const flags = left.state === "ready" ? left.list : null;
   const [order, setOrder] = useState<Order>("closest");
   const [search, setSearch] = useState("");
   const [count, setCount] = useState(PAGE_SIZE);
@@ -339,9 +309,9 @@ function Mine({ library, left, research, researchAdded, now }: MineProps) {
             {list.pending > 0 && (
               <p className="warning">{list.pending} more games are still to be checked, over the next few nights.</p>
             )}
-            {left && left.pending > 0 && (
+            {flags && flags.pending > 0 && (
               <p className="aside">
-                What’s left in {left.pending} of these games is still being collected, over the next few nights.
+                What’s left in {flags.pending} of these games is still being collected, over the next few nights.
               </p>
             )}
             <div className="filters">
@@ -363,14 +333,20 @@ function Mine({ library, left, research, researchAdded, now }: MineProps) {
             <p className="count">
               {shown.length} {shown.length === 1 ? "game" : "games"} with achievements left
             </p>
-            <ResearchPanel games={shown} research={research} added={researchAdded} />
+            <ResearchPanel
+              games={shown}
+              flags={flags}
+              research={research}
+              added={() => setAdded((times) => times + 1)}
+            />
             <div className="grid">
               {shown.slice(0, count).map((game) => (
                 <OwnedCard
                   key={game.id}
                   game={game}
-                  counts={left?.games[appidOf(game)]}
-                  research={research?.games[appidOf(game)]}
+                  flags={flags?.games[appidOf(game)]}
+                  research={research}
+                  visit={visit}
                 />
               ))}
             </div>

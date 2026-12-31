@@ -40,6 +40,11 @@ def test_anything_else_in_the_file_is_left_out(api, aws):
     assert saved(aws)["games"]["10"]["ACH_1"] == GOOD
 
 
+def test_an_achievement_id_is_kept_exactly_as_steam_has_it(api, aws):
+    assert call(api, "POST", "/api/research", {"games": {"10": {"ACH  LAST ": GOOD}}})[0] == 200
+    assert list(saved(aws)["games"]["10"]) == ["ACH  LAST "]
+
+
 def without(*names):
     return {name: value for name, value in GOOD.items() if name not in names}
 
@@ -76,6 +81,7 @@ def with_source(url):
         (with_source("https://example.com:99999/"), "https"),
         (with_source("https://exam\nple.com/"), "https"),
         (with_source("https://[/"), "https"),
+        (with_source("https://example.com/\ud800"), "https"),
         (with_source(None), "https"),
         ("broken", "shape"),
         (None, "shape"),
@@ -90,7 +96,8 @@ def test_a_claim_without_its_grounds_is_refused_and_nothing_is_saved(api, aws, f
 @pytest.mark.parametrize(
     "body",
     ["", "[]", {}, {"games": None}, {"games": []}, {"games": {}}, {"games": {"0": {}}}, {"games": {"../x": {}}},
-     {"games": {"10": []}}, {"games": {"10": {"": GOOD}}}],
+     {"games": {"10": []}}, {"games": {"10": {"": GOOD}}}, {"games": {"10": {"\ud800": GOOD}}},
+     {"games": {"10": {str(n): GOOD for n in range(1001)}}}],
 )  # fmt: skip
 def test_an_odd_file_is_refused(api, aws, body):
     assert call(api, "POST", "/api/research", body)[0] == 400

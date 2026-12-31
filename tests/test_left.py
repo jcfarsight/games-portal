@@ -3,7 +3,7 @@ import json
 import pytest
 from samples import NOW, Internet, guide, item, raw_item
 
-from portal import config, left, pipeline, web
+from portal import config, left, pipeline, steam, web
 
 DAY = 86400
 
@@ -47,17 +47,17 @@ def test_each_game_gets_its_own_file_with_the_easiest_first(internet, run, stora
     ]
     assert game["guides"] == [{"id": "70", "title": "Every achievement"}]
     assert storage.read_published("left/2")["left"][0]["description"] == "Do thing 4."
-    assert summary["games"]["1"] == {"broken": 0, "maybeBroken": 1, "addon": 0, "maybeAddon": 0}
+    assert summary["games"]["1"] == {"left": ["1", "2", "3"], "nobody": ["3"], "addon": []}
 
 
 def test_rare_is_not_broken(internet, run):
     internet.shares[1] = {0: 90.0, 1: 0.1, 2: 0.1, 3: 0.1}
-    assert run()[1]["games"]["1"]["maybeBroken"] == 0
+    assert run()[1]["games"]["1"]["nobody"] == []
 
 
 def test_a_game_nobody_plays_says_nothing_about_its_achievements(internet, run):
     internet.shares[1] = {0: 0.0, 1: 0.0, 2: 0.0, 3: 0.0}
-    assert run()[1]["games"]["1"]["maybeBroken"] == 0
+    assert run()[1]["games"]["1"]["nobody"] == []
 
 
 def test_a_missing_percentage_stays_unknown(internet, run):
@@ -69,17 +69,24 @@ def test_a_missing_percentage_stays_unknown(internet, run):
 def test_sexual_words_never_reach_the_page(internet, run):
     internet.names[1] = {1: ("Pin-up", "Find the nude painting."), 2: ("Gore", "Kill everyone.")}
     internet.guides = [guide(70, "Nude mod and achievements"), guide(71, maybe_inappropriate_sex=True)]
-    game = run()[2]
+    internet.shares[1][1] = 0.0
+    result, summary, game = run()
     assert "nude" not in json.dumps(game).lower() and "Pin-up" not in json.dumps(game)
-    assert [(one["name"], one["covered"]) for one in game["left"][:2]] == [("", True), ("Gore", False)]
+    shown = {one["id"]: (one["name"], one["covered"], one["nobody"]) for one in game["left"]}
+    assert shown["1"] == ("", True, True) and shown["2"] == ("Gore", False, False)
+    # It still counts as one that hardly anyone has, but nobody can look it up.
+    assert summary["games"]["1"] == {"left": ["2", "3"], "nobody": ["1", "3"], "addon": []}
     assert game["guides"] == []
 
 
-def test_guides_that_are_something_else_are_left_out(internet, run):
+def test_guides_that_are_something_else_are_left_out(internet, run, monkeypatch):
+    # Steam ignoring the filters is what this is about, so nothing is filtered here.
+    monkeypatch.setattr(Internet, "guides_for", lambda self, appid: self.guides)
     internet.guides = [
         guide(1, file_type=0),
         guide(2, banned=True),
         guide(3, result=9),
+        guide(4, appid=2),
         guide("4&x=1"),
         guide(5, "  Two \n lines &amp; more "),
         *(guide(n) for n in range(6, 12)),
@@ -112,7 +119,7 @@ def test_a_dlc_named_in_the_description_is_pointed_out(internet, run, storage):
         None,
         None,
     ]
-    assert summary["games"]["1"]["maybeAddon"] == 1
+    assert summary["games"]["1"]["addon"] == ["1"]
 
 
 @pytest.mark.parametrize(
@@ -125,6 +132,9 @@ def test_a_dlc_named_in_the_description_is_pointed_out(internet, run, storage):
         ("Rain", "Rain", "It rains. Rain", False),
         ("C++ (2020)", "C++ (2020) Night+", "Win at Night+ now", True),
         ("Rain", "Rain - Winter", "Winters are long", False),
+        ("Rain", "Rain: Downpour Expansion Pack", "Survive in Downpour", True),
+        ("Rain", "Rain: Downpour DLC", "Survive in Downpour", True),
+        ("Rain", "Rain: Naked Night", "Survive the Naked Night", False),
     ],
 )
 def test_when_a_dlc_counts_as_named(title, addon, text, found):
@@ -141,20 +151,10 @@ def test_a_dlc_noted_later_is_looked_for_the_next_night(internet, run, storage):
     assert asked(internet, 1) == 2
 
 
-def test_research_replaces_what_the_numbers_suggest(internet, run, storage):
-    storage.publish(
-        "research",
-        {
-            "games": {
-                "1": {
-                    "0": {"broken": "yes"},  # already earned, so it doesn't count
-                    "1": {"broken": "yes", "addon": {"name": "Night Mail"}},
-                    "3": {"broken": "no", "addon": None},
-                }
-            }
-        },
-    )
-    assert run()[1]["games"]["1"] == {"broken": 1, "maybeBroken": 0, "addon": 1, "maybeAddon": 0}
+def test_a_long_list_of_dlc_is_cut_short(internet, run, storage):
+    details(storage, 1, list(range(900, 1300)))
+    run()
+    assert sum("GetItems" in url for url in internet.asked) == 2
 
 
 def test_a_game_is_asked_about_again_only_when_it_could_have_changed(internet, run, storage):
@@ -180,11 +180,39 @@ def test_a_missing_part_does_not_cost_the_list_and_is_tried_again_in_a_week(inte
     assert game["guides"] and game["left"][0]["share"]
 
 
-def test_a_failure_keeps_the_last_file_and_goes_to_the_back(internet, run):
+def test_a_failure_keeps_the_last_file(internet, run):
     run()
     internet.down = {"GetPlayerAchievements"}
     result, summary, game = run(NOW + 40 * DAY)
-    assert result["games"] == 0 and game["checked"] == NOW and summary["games"]["1"]["maybeBroken"] == 1
+    assert result["games"] == 0 and game["checked"] == NOW and summary["games"]["1"]["nobody"] == ["3"]
+
+
+@pytest.mark.parametrize("trouble", [steam.LibraryError("private"), TypeError("SECRET"), web.FetchError("503")])
+def test_one_troublesome_game_goes_to_the_back(internet, run, monkeypatch, capsys, trouble):
+    real = steam.achievements_left
+
+    def achievements_left(key, steam_id, appid):
+        order.append(appid)
+        if appid == 2:
+            raise trouble
+        return real(key, steam_id, appid)
+
+    monkeypatch.setattr(steam, "achievements_left", achievements_left)
+    order = []
+    result, summary, game = run()
+    # The closest to finished came first. It isn't waiting any more, because it was tried.
+    assert (order, result["games"], summary["pending"], len(game["left"])) == ([2, 1], 1, 0, 3)
+    assert "SECRET" not in capsys.readouterr().out
+    order.clear()
+    run(NOW + (config.LEFT_REFRESH_DAYS + 1) * DAY)
+    assert order == [1, 2]
+
+
+def test_ten_failures_in_a_row_stop_the_run(internet, run, storage):
+    storage.publish("library", {"games": [listed(n, f"Game {n}", 1, 2) for n in range(1, 31)]})
+    internet.down = {"GetPlayerAchievements"}
+    assert run()[1]["pending"] == 20
+    assert sum("GetPlayerAchievements" in url for url in internet.asked) == 10
 
 
 def test_the_closest_to_finished_come_first_and_the_rest_wait(internet, run, monkeypatch):

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { remember } from "./aws";
+import type { Flags } from "./data";
 import type { Finding } from "./research";
 import { achievement, leftInGame, libraryList, NOW, owned } from "./samples";
 
@@ -24,6 +25,7 @@ beforeEach(() => {
   answers = {
     "/data/library.json": { body: libraryList({ games: [owned({ cover: null })] }) },
     "/data/left/10.json": { body: leftInGame() },
+    "/data/left.json": { body: flags({ left: ["ACH_1"] }) },
     "/api/hidden": { body: { hidden: [] } },
     "/api/research": { body: { games: 1 } },
   };
@@ -37,6 +39,16 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+/** What the collector notes about game 10. */
+const flags = (changes: Partial<Flags>, pending = 0) => ({
+  version: 1,
+  generated: NOW,
+  pending,
+  games: { 10: { left: [], nobody: [], addon: [], ...changes } },
+});
+
+const cardLabels = () => [...document.querySelectorAll(".card .labels .label")].map((label) => label.textContent);
+
 const asked = (url: string) => sent.filter((one) => one.url === url).length;
 
 async function open() {
@@ -46,14 +58,16 @@ async function open() {
 }
 
 /** jsdom doesn't open these itself when they're pressed. */
-async function unfold(name: string) {
+async function turn(name: string, open: boolean) {
   const box = screen.getByText(name).closest("details")!;
   await act(async () => {
-    box.open = true;
+    box.open = open;
     fireEvent(box, new Event("toggle"));
   });
   return box;
 }
+const unfold = (name: string) => turn(name, true);
+const fold = (name: string) => turn(name, false);
 
 function research(found: Partial<Finding>) {
   answers["/data/research.json"] = {
@@ -125,7 +139,34 @@ it("lets research clear what the numbers suggested", async () => {
   const box = await unfold("What’s left");
   expect(box.querySelectorAll(".label")).toHaveLength(0);
   expect(box.textContent).toContain("No sign that it’s broken.");
-  expect(box.textContent).toContain("Doesn’t need a DLC.");
+  expect(box.textContent).toContain("Doesn’t seem to need a DLC.");
+});
+
+it("says what was looked for and not found", async () => {
+  research({});
+  await open();
+  const box = await unfold("What’s left");
+  expect(box.textContent).toContain("Nothing found on whether it works.");
+  expect(box.textContent).toContain("Nothing found on whether it needs a DLC.");
+});
+
+it("doesn't say nobody has looked when the research can't be read", async () => {
+  answers["/data/research.json"] = { status: 500 };
+  await open();
+  const box = await unfold("What’s left");
+  expect(box.textContent).toContain("couldn’t be loaded");
+  expect(box.textContent).not.toContain("Nobody has looked");
+  fireEvent.click(screen.getByRole("button", { name: "Download the list" }));
+  await screen.findByText("That didn’t work. Try again in a minute.");
+  expect(files).toEqual([]);
+});
+
+it("reads an open list again when you come back to the page", async () => {
+  await open();
+  const box = await unfold("What’s left");
+  answers["/data/left/10.json"] = { body: leftInGame({ left: [achievement({ name: "Newer" })] }) };
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(box.textContent).toContain("Newer"));
 });
 
 it("shows words from Steam and the research as plain text", async () => {
@@ -141,12 +182,14 @@ it("shows words from Steam and the research as plain text", async () => {
   expect(screen.getByRole("link", { name: markup }).getAttribute("href")).toContain("?id=7%26x%3D1");
 });
 
-it("doesn't show a name that was held back", async () => {
+it("holds back only the words, and not the labels", async () => {
   answers["/data/left/10.json"] = {
-    body: leftInGame({ left: [achievement({ covered: true, name: "", description: "" })] }),
+    body: leftInGame({ left: [achievement({ covered: true, name: "", description: "", share: 0, nobody: true })] }),
   };
   await open();
-  expect((await unfold("What’s left")).textContent).toContain("Name not shown");
+  const box = await unfold("What’s left");
+  expect(box.textContent).toContain("Name not shown");
+  expect(box.textContent).toContain("May be broken");
 });
 
 it.each([
@@ -157,24 +200,23 @@ it.each([
   await open();
   expect((await unfold("What’s left")).textContent).toMatch(words);
   answers["/data/left/10.json"] = { body: leftInGame() };
+  await fold("What’s left");
   expect((await unfold("What’s left")).textContent).toContain("Last Train");
 });
 
-it("puts the counts on the closed card", async () => {
+it("puts the counts on the closed card, and leaves out what you've earned", async () => {
   answers["/data/left.json"] = {
+    body: flags({ left: ["A", "B", "C"], nobody: ["A", "B", "HELD_BACK"], addon: ["B", "C"] }, 3),
+  };
+  const day = { checked: "2027-01-31" };
+  answers["/data/research.json"] = {
     body: {
       version: 1,
-      generated: NOW,
-      pending: 3,
-      games: { 10: { broken: 1, maybeBroken: 2, addon: 1, maybeAddon: 0 } },
+      games: { 10: { A: { ...day, broken: "yes" }, C: { ...day, addon: { name: "X" } }, EARNED: { ...day, broken: "yes" } } },
     },
   };
   await open();
-  expect([...document.querySelectorAll(".card .label")].map((label) => label.textContent)).toEqual([
-    "1 broken",
-    "2 may be broken",
-    "1 needs DLC",
-  ]);
+  expect(cardLabels()).toEqual(["1 broken", "2 may be broken", "1 needs DLC", "1 may need DLC"]);
   expect(screen.getByText(/What’s left in 3 of these games/)).toBeTruthy();
 });
 
@@ -190,6 +232,7 @@ it("makes a list of what still needs looking up", async () => {
       guides: [{ id: "70", title: "All of them" }],
     }),
   };
+  answers["/data/left.json"] = { body: flags({ left: ["ACH_1", "ACH_2"], nobody: ["X"] }) };
   research({ broken: "no" });
   await open();
   fireEvent.click(screen.getByRole("button", { name: "Download the list" }));
@@ -207,6 +250,14 @@ it("makes a list of what still needs looking up", async () => {
       },
     ],
   });
+});
+
+it("has nothing to download when everything has been looked up, and doesn't go through every game", async () => {
+  research({ broken: "no" });
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Download the list" }));
+  await screen.findByText(/nothing here to look up/);
+  expect([files, asked("/data/left/10.json")]).toEqual([[], 0]);
 });
 
 const pick = (text: string) =>
@@ -227,6 +278,15 @@ it("adds answers to the ones already saved, and shows them", async () => {
   await waitFor(() => expect(asked("/data/research.json")).toBe(3));
 });
 
+it("changes the labels as soon as the answers are in", async () => {
+  answers["/data/left.json"] = { body: flags({ left: ["ACH_1"], nobody: ["ACH_1"] }) };
+  await open();
+  expect(cardLabels()).toEqual(["1 may be broken"]);
+  research({ broken: "no" });
+  pick('{"version":1,"games":{"10":{"ACH_1":{"checked":"2027-01-31","broken":"no"}}}}');
+  await waitFor(() => expect(cardLabels()).toEqual([]));
+});
+
 it("sends nothing when what's already saved can't be read", async () => {
   await open();
   answers["/data/research.json"] = { status: 500 };
@@ -235,7 +295,7 @@ it("sends nothing when what's already saved can't be read", async () => {
   expect(asked("/api/research")).toBe(0);
 });
 
-it.each(["not json", "[]", "null", '{"games":null}'])("explains a file that isn't answers (%s)", async (text) => {
+it.each(["not json", "[]", "null", '{"games":null}', '{"games":{}}', '{"games":[]}', '{"games":{"10":[]}}'])("explains a file that isn't answers (%s)", async (text) => {
   await open();
   pick(text);
   await screen.findByText("That file isn’t a list of answers.");
@@ -243,8 +303,8 @@ it.each(["not json", "[]", "null", '{"games":null}'])("explains a file that isn'
 });
 
 it("passes on what AWS found wrong with a file", async () => {
-  answers["/api/research"] = { status: 400, body: { error: "Game 10 needs a list of achievements." } };
+  answers["/api/research"] = { status: 400, body: { error: "Game 10, A needs the day it was checked." } };
   await open();
-  pick('{"version":1,"games":{"10":[]}}');
-  await screen.findByText("Game 10 needs a list of achievements.");
+  pick('{"version":1,"games":{"10":{"A":{}}}}');
+  await screen.findByText("Game 10, A needs the day it was checked.");
 });

@@ -1,7 +1,7 @@
 """Checks a file of research before it's saved. README.md describes what's in one.
 
-The rules that matter: nothing is called broken without a reason and a source, no hint comes
-without a source, and only the fields named here are kept.
+The rules that matter: nothing is called broken without a reason and a source, no hint or DLC
+comes without a source, and only the fields named here are kept.
 """
 
 import re
@@ -17,13 +17,20 @@ class Refused(Exception):
     """What's wrong with the file, in words for the page."""
 
 
-def _text(value, longest, where):
-    if not isinstance(value, str) or not value.strip() or len(value) > longest:
-        raise Refused(f"{where} has to be text of up to {longest} characters.")
+def _writable(value):
+    """JSON can hold half a character, which can't be saved."""
     try:
         value.encode()
     except UnicodeEncodeError:
-        raise Refused(f"{where} has a broken character in it.") from None
+        return False
+    return True
+
+
+def _text(value, longest, where):
+    if not isinstance(value, str) or not value.strip() or len(value) > longest:
+        raise Refused(f"{where} has to be text of up to {longest} characters.")
+    if not _writable(value):
+        raise Refused(f"{where} has a broken character in it.")
     return " ".join(value.split())
 
 
@@ -41,6 +48,7 @@ def _address(value, where):
         parts = urllib.parse.urlsplit(value)
         fine = (
             len(value) <= 500
+            and _writable(value)
             and not re.search(r"[\s\\\x00-\x1f]", value)
             and parts.scheme == "https"
             and parts.username is None
@@ -109,10 +117,14 @@ def check(games):
         where = f"Game {appid[:20]}"
         if not APPID.fullmatch(appid):
             raise Refused(f"{where} isn't one of Steam's games.")
-        if not isinstance(achievements, dict) or len(achievements) > ACHIEVEMENTS:
+        if not isinstance(achievements, dict):
             raise Refused(f"{where} needs a list of achievements.")
+        if len(achievements) > ACHIEVEMENTS:
+            raise Refused(f"{where} has more than {ACHIEVEMENTS} achievements in it.")
+        # The ids are kept exactly as they are, because they have to match Steam's.
+        if not all(name and len(name) <= 200 and _writable(name) for name in achievements):
+            raise Refused(f"{where} has an achievement without a usable id.")
         clean[appid] = {
-            _text(name, 200, f"{where}: an achievement's id"): _achievement(found, f"{where}, {name[:60]}")
-            for name, found in achievements.items()
+            name: _achievement(found, f"{where}, {name[:60]}") for name, found in achievements.items()
         }
     return clean

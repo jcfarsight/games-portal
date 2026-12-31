@@ -116,14 +116,15 @@ run "a_hidden_picture_is_not_kept_at_the_edge" {
   }
 }
 
-run "the_buttons_can_change_no_list_but_the_research" {
+run "the_buttons_can_save_only_two_things" {
   assert {
     condition = alltrue([
       for statement in jsondecode(aws_iam_role_policy.function["api"].policy).Statement :
-      !strcontains(jsonencode(statement.Resource), "/data/") ||
+      !strcontains(jsonencode(statement.Action), "s3:PutObject") ||
+      jsonencode(statement.Resource) == jsonencode(["${aws_s3_bucket.state.arn}/hidden/*"]) ||
       jsonencode(statement.Resource) == jsonencode(["${aws_s3_bucket.web.arn}/data/research.json"])
     ])
-    error_message = "The API may not change what the collector publishes."
+    error_message = "The API may save the hidden list and the research, and nothing else."
   }
 }
 

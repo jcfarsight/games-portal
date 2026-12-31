@@ -172,6 +172,9 @@ class Internet:
             return self.posts
         return json.dumps(self.answer(parts, query, data)).encode()
 
+    def guides_for(self, appid):
+        return [raw for raw in self.guides if raw["consumer_appid"] == appid]
+
     def answer(self, parts, query, data):
         sent = json.loads(query.get("input_json", "{}"))
         if parts.path.startswith("/IStoreQueryService/Query"):
@@ -218,7 +221,7 @@ class Internet:
             return {"achievementpercentages": {"achievements": listed}}
         if parts.path.startswith("/IPublishedFileService/QueryFiles"):
             assert query["key"] and sent["filetype"] == 11 and sent["return_details"]
-            found = [raw for raw in self.guides if raw["consumer_appid"] == sent["appid"]]
+            found = self.guides_for(sent["appid"])
             return {"response": {"total": len(found), "publishedfiledetails": found}}
         raise AssertionError(f"no answer prepared for {parts.path}")
 

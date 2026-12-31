@@ -65,7 +65,7 @@ To change it:
 
 ## What's left in each game
 
-Every night, Steam's Web API fills in the achievements left in each unfinished game: the name,
+Every night, a job fills in from Steam's Web API the achievements left in each unfinished game: the name,
 Steam's description, how many of the game's players have it, and the best rated guides. Nobody
 has checked any of that, so it only ever leads to a "may":
 
@@ -85,7 +85,7 @@ the same word list as the covers, and so are guides with them in the title.
 Hints, and whether something is really broken, are in guides and forum threads. Steam's
 [agreement](https://store.steampowered.com/subscriber_agreement/) rules out programs using its
 pages (the Web API has its own terms), and Steam Hunters, which tracks this, asks them to stay
-out. So the nightly job reads neither. Instead, **Hints, broken achievements and DLC** on the page makes a file of what still
+out. So the nightly job reads no guides, forums or trackers. Instead, **Hints, broken achievements and DLC** on the page makes a file of what still
 needs looking up, up to 20 games at a time. Somebody, such as Claude, reads up on them and sends a file back:
 
 ```json
@@ -109,7 +109,7 @@ needs looking up, up to 20 games at a time. Somebody, such as Claude, reads up o
 Only `checked` is always needed. `broken` is `yes`, `maybe` or `no`. `addon` is
 `{ "name": "...", "appid": 123 }`, or `null` when no DLC is needed. Anything that wasn't found out
 is left out, and stays unknown on the page. `api/research.py` refuses a file that calls something
-broken without a `why`, or makes any claim without a source. Hints are written in the writer's
+broken without a `why`, or gives a hint, a fault or a DLC without a source. Hints are written in the writer's
 own words, with a link to the guide they came from.
 
 A new file adds to what's there, and replaces what it has in common with it. Neither file belongs
@@ -143,7 +143,7 @@ There is one environment, production.
 The password is random and 25 characters long, so guessing it isn't practical. The page keeps it
 in the browser until you sign out in Settings, though Safari forgets it after a week without a
 visit. Browsers share that storage between all pages on `jcfarsight.github.io`, so any script
-running on another of your pages there could read it, see your lists and change what's hidden.
+running on another of your pages there could read it, see your lists, and change what's hidden or the research.
 Only put scripts you trust on those.
 
 ## Setting it up
@@ -224,6 +224,10 @@ it. They aren't in GitHub. Running the set-up there works too, but it makes a ne
   out new keys until early 2027. The code for it is in `collector/portal/stores.py` and has
   only been tested against its documentation. It switches on when there is a key at
   `/games-portal/itad-key` in AWS Parameter Store.
+
+- Store page details and the two group feeds come from Steam addresses outside its Web API, which
+  its agreement doesn't clearly allow programs to read. Without them there are no age ratings,
+  covers, DLC labels or GOG giveaways.
 
 ## Tests
 
