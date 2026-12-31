@@ -294,7 +294,7 @@ def rated(found_item=None, page=None, **ratings):
     return judge(found_item or item(), details(**(page or {}), ratings=ratings))
 
 
-@pytest.mark.parametrize("board, reasons", [("csrr", "Sex\nViolence"), ("csrr", "暴力、性"), ("dejus", "Conteúdo sexual")])
+@pytest.mark.parametrize("board, reasons", [("csrr", "Sex\nViolence"), ("csrr", "暴力、性"), ("dejus", "Conteúdo sexual\nViolência")])
 def test_one_broad_word_is_outweighed_by_esrb(board, reasons):
     lone = {"rating": "14", "descriptors": reasons}
     assert rated(esrb=ESRB_CLEAN, **{board: lone}) == Decision(PICTURE)
@@ -306,6 +306,11 @@ def test_one_broad_word_is_outweighed_by_esrb(board, reasons):
     [
         {"rating": "t"},
         {"rating": "t", "descriptors": ""},
+        {"rating": "e", "descriptors": "No Descriptors"},
+        {"rating": "t", "descriptors": "Users Interact"},
+        {"rating": "t", "descriptors": "Violence\r\nSugestive Themes"},
+        {"rating": "t", "descriptors": "Violence\r\nComic Mischief"},
+        {"rating": "t", "descriptors": "Violence\r\nMature themes"},
         {"rating": "", "descriptors": "Violence"},
         {"rating": "rp", "descriptors": "Violence"},
         {"rating": "ao", "descriptors": "Violence"},
@@ -327,7 +332,8 @@ def test_a_broad_board_still_counts_when_anything_agrees_with_it():
     clean = {"esrb": ESRB_CLEAN, "dejus": ONE_WORD}
     assert rated(**clean) == Decision(PICTURE)
     hint = {"rating": "12", "descriptors": "Sexuelle Andeutungen", "rating_generated": "1"}
-    for other in ({"csrr": {"rating": "C15", "descriptors": "Sex"}}, {"steam_germany": hint}, {"pegi": "odd"}):
+    for other in ({"csrr": {"rating": "C15", "descriptors": "Sex"}}, {"steam_germany": hint}, {"pegi": "odd"}, {"fpb": {"rating": "16", "descriptors": "S V"}},
+                  {"igrs": {"rating": "18", "descriptors": "Ketelanjangan"}}, {"oflc": {"rating": "m", "descriptors": "Mature themes"}}):
         assert rated(**clean, **other) == Decision(TILE, MATURE)
     for tag in config.TILE_TAGS:
         assert rated(item(tagids=[597, tag]), **clean) == Decision(TILE, MATURE)
@@ -343,14 +349,24 @@ def test_a_broad_board_still_counts_when_it_says_more_or_repeats_the_developer()
 
 
 def test_a_grade_or_a_refusal_is_never_outweighed():
-    for more in ({"rating": "18", "banned": "1", "descriptors": "Sex"}, {"rating": "ao"}, {"rating": "rc", "descriptors": "Sex"}):
+    for more in ({"rating": "18", "banned": "1"}, {"rating": "ao"}, {"rating": "rc"}, {"rating": "refused classification"}):
         assert rated(esrb=ESRB_CLEAN, csrr={**ONE_WORD, **more}) == Decision(TILE, MATURE)
 
 
-def test_an_age_from_the_board_that_was_outweighed_still_needs_a_reason():
-    just_sex = {"rating": "18", "descriptors": "Sex"}
-    assert rated(esrb=ESRB_CLEAN, csrr=just_sex) == Decision(TILE, UNCLEAR)
-    assert rated(esrb={"rating": "m", "descriptors": "Violence"}, csrr=just_sex) == Decision(PICTURE)
+def test_a_board_whose_only_reason_is_sex_is_not_outweighed():
+    for board, grade, reasons in (("csrr", "R", "Sex"), ("dejus", "18", "Conteúdo sexual\r\nCompras online"), ("csrr", "C15", "性")):
+        ratings = {"esrb": {"rating": "m", "descriptors": "Violence"}, board: {"rating": grade, "descriptors": reasons}}
+        assert rated(**ratings) == Decision(TILE, MATURE)
+
+
+def test_a_vague_warning_from_steam_or_the_developer_agrees_with_the_board():
+    clean = {"esrb": ESRB_CLEAN, "dejus": ONE_WORD}
+    general = {"content_descriptors": {"ids": [5], "notes": None}}
+    vague = {"content_descriptors": {"ids": [2, 5], "notes": "Violence and mature content"}}
+    explained = {"content_descriptors": {"ids": [2, 5], "notes": "Violence"}}
+    assert rated(page=general, **clean) == Decision(TILE, MATURE)
+    assert rated(page=vague, **clean) == Decision(TILE, MATURE)
+    assert rated(page=explained, **clean) == Decision(PICTURE)
 
 
 def test_every_board_can_be_made_to_count_again(monkeypatch):

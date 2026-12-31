@@ -99,7 +99,7 @@ def test_a_hidden_picture_stays_hidden(internet, run, storage):
 
 
 def test_a_board_that_was_overruled_does_not_bring_back_a_picture_you_hid(internet, run, storage):
-    lone = {"rating": "14", "descriptors": "Conteúdo sexual"}
+    lone = {"rating": "14", "descriptors": "Violência\r\nConteúdo sexual"}
     internet.store_pages[10]["ratings"] = {"dejus": lone}
     game = run()["newOnSteam"][0]
     assert (game["cover"], game["tileReason"]) == (None, "mature")
@@ -113,7 +113,7 @@ def test_a_board_that_was_overruled_does_not_bring_back_a_picture_you_hid(intern
 def test_notes_from_before_a_rule_changed_are_judged_by_the_new_one(internet, run, monkeypatch):
     """The store page isn't asked for again, so covers come back on the first run."""
     internet.store_pages[10]["ratings"] = {
-        "dejus": {"rating": "14", "descriptors": "Conteúdo sexual"},
+        "dejus": {"rating": "14", "descriptors": "Violência\r\nConteúdo sexual"},
         "esrb": {"rating": "t", "descriptors": "Violence"},
     }
     with monkeypatch.context() as before:

@@ -33,14 +33,16 @@ something does say, and it isn't sexual: Steam's violence label or tags, the dev
 the reasons from a board that rated the game 15 or over. "No violence" doesn't count as a reason.
 
 **One board against the rest:** Taiwan's and Brazil's boards write "Sex" or "Sexual content" for
-the slightest hint. That alone doesn't hide a cover when:
+the slightest hint. That doesn't hide a cover when all of this is true:
 
 - it's the only sexual sign anywhere, in the labels, tags, texts and all other ratings
-- it says no more than that, so "Nudity" still counts
+- the board says no more than that about it (so "Nudity" still counts), and gives another reason,
+  such as violence, for its rating
 - North America's board (ESRB) has rated the game and gives its reasons, with nothing sexual in them
+- nothing any board says is vague or unknown to this site
 
-ESRB decides because it lists even mild suggestive themes, which PEGI and Australia's board often
-leave out. If ESRB hasn't rated the game, the cover stays hidden.
+ESRB decides because it usually lists even mild suggestive themes, which PEGI and Australia's board
+often leave out. If ESRB hasn't rated the game, the cover stays hidden.
 
 A tile shows the name, ratings and links, without the description.
 
@@ -60,6 +62,7 @@ What this can't do:
 
 - Nothing looks at the pictures themselves, so a game Steam labelled wrongly can still show its
   cover.
+- If ESRB missed something and only Taiwan's or Brazil's board caught it, the cover can show.
 - Steam works out some ages itself from a questionnaire, and gives harmless games an 18. Those
   ages are ignored. The reasons that come with them still count.
 - An adult game can be listed by name if Steam's labels can't be reached. It never gets a picture.

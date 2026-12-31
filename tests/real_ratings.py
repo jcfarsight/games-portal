@@ -2,7 +2,7 @@
 
 Each game: (Steam's labels, whether its cover may show, {board: (grade, reasons)}). Boards that
 gave no reasons are mostly left out, and so are developers' notes. A * marks a rating Steam
-worked out from the developer's own answers.
+worked out from the developer's own answers. Tags and texts aren't here.
 """
 
 GAMES = {
@@ -80,7 +80,7 @@ GAMES = {
         "dejus": ("14", "Violência fantasiosa\r\nViolência\r\nLinguagem imprópria\r\nDrogas lícitas"),
         "steam_germany*": ("16", "Drastische Gewalt\nAlkohol / Tabak\nSchimpfwörte"),
     }),
-    # One broad board on its own, but ESRB hasn't rated it.
+    # One board on its own, but Steam has no ESRB rating for it.
     "Marvel Rivals": ([], False, {
         "kgrb": ("15", "폭력성, 공포"),
         "csrr": ("C12", "暴力,不當言語"),

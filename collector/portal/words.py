@@ -49,6 +49,11 @@ SEXUAL_SIGNS = (
 )  # fmt: skip
 # In a rating or a developer's note, these are enough by themselves.
 SEXUAL_SIGNS_IN_NOTES = ("性", "セク", "水着", "恋愛", "戀愛")
+# What else boards list that says nothing about sex. These are how the words start.
+NEUTRAL_REASONS = (
+    "users? interact", "online", "on line", "interac", "chat", "in game", "in app", "compras", "crime", "criminal",
+    "fantas", "science fiction",
+)  # fmt: skip
 # How Taiwan's and Brazil's boards name the whole subject, without saying what is in the game.
 BROAD_REASONS = ("sex", "sexuality", "sexual content", "conteudo sexual", "性")
 # Everyday words that hold the character for sex, which also means "-ness".
@@ -114,6 +119,7 @@ _VAGUE = re.compile(f"{_whole(VAGUE_WORDS).pattern}|{VAGUE_MARKS}")
 _OTHER_REASONS = _starts(OTHER_REASONS)
 _OTHER_REASONS_OF_BOARDS = _starts(OTHER_REASONS_OF_BOARDS)
 _OTHER_SIGNS = _anywhere(OTHER_SIGNS)
+_NEUTRAL_REASONS = _starts(NEUTRAL_REASONS)
 _DENIED = re.compile(_whole(DENIALS).pattern + r"[^.;:!?\n]*")
 
 
@@ -167,11 +173,19 @@ def is_sexual_note(text):
     )
 
 
-def is_only_broadly_sexual(reasons):
-    """Whether a board's reasons name the subject and nothing more exact, such as nudity."""
-    each = [reason.strip(" .") for reason in re.split(r"[\r\n,;、]+", str(reasons or ""))]
-    sexual = [plain(reason) for reason in each if is_sexual_note(reason)]
-    return bool(sexual) and all(reason in BROAD_REASONS for reason in sexual)
+def explains_itself(reasons, *, passing=()):
+    """Whether a board gives a reason that isn't sexual, and nothing it says is left unclear.
+
+    passing: reasons to pass over, written as plain() writes them.
+    """
+    each = [reason.strip(" .-") for reason in re.split(r"[\r\n,;、，]+", str(reasons or ""))]
+    each = [reason for reason in each if reason and plain(reason) not in passing]
+    return any(gives_other_reason(reason, board=True) for reason in each) and all(
+        not is_sexual_note(reason)
+        and not is_vague(reason)
+        and (gives_other_reason(reason, board=True) or _found(_NEUTRAL_REASONS, reason))
+        for reason in each
+    )
 
 
 def is_vague(text):

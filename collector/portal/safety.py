@@ -10,7 +10,7 @@ Some warnings don't say what they are about: Steam's "general mature" label, an 
 or strong language. With no reason given, the game gets a tile. The words themselves are
 in words.py.
 
-One thing can be overruled: a single word such as "Sex" from a board that uses it for the
+One thing can be overruled: a broad word such as "Sex" from a board that uses it for the
 slightest hint, when nothing else agrees with it. See _overruled.
 """
 
@@ -74,26 +74,33 @@ def _rating_age(board, rating):
 def _overruled(ratings):
     """The one board whose word for sexual content is outweighed, or None.
 
-    ESRB is the one to go by because it lists even mild suggestive themes. PEGI and
-    Australia's board often leave them out, so their silence proves nothing. A rating Steam
-    worked out from the developer's own answers is never overruled.
+    It takes a lot: the word is all that board says about it, that board has another reason
+    for its rating, ESRB has rated the game for reasons of its own, and every reason from
+    every other board is one this code knows and isn't sexual. A rating Steam worked out from
+    the developer's own answers is never overruled.
+
+    ESRB is the one to go by because it usually lists even mild suggestive themes. PEGI and
+    Australia's board often leave them out, so their silence proves nothing.
     """
-    sexual = [
-        board
-        for board, rating in ratings.items()
-        if not isinstance(rating, dict) or words.is_sexual_note(rating.get("descriptors"))
-    ]
+    if not all(isinstance(rating, dict) for rating in ratings.values()):
+        return None
+    sexual = [board for board in ratings if words.is_sexual_note(ratings[board].get("descriptors"))]
     if len(sexual) != 1 or sexual[0] not in config.BROAD_BOARDS:
         return None
-    rating, esrb = ratings[sexual[0]], ratings.get("esrb")
-    if not isinstance(rating, dict) or _is_generated(rating):
+    lone, esrb = ratings[sexual[0]], ratings.get("esrb")
+    if _is_generated(lone) or _is_refused(lone) or _rating_is_adult(sexual[0], lone, believed=False):
         return None
-    if not words.is_only_broadly_sexual(rating.get("descriptors")):
+    if not words.explains_itself(lone.get("descriptors"), passing=words.BROAD_REASONS):
         return None
-    if not isinstance(esrb, dict) or _is_generated(esrb):
+    if esrb is None or _is_generated(esrb) or not words.explains_itself(esrb.get("descriptors")):
         return None
-    decided = words.plain(esrb.get("rating")).strip() in _ESRB_GRADES
-    return sexual[0] if decided and str(esrb.get("descriptors") or "").strip() else None
+    if words.plain(esrb.get("rating")).strip() not in _ESRB_GRADES:
+        return None
+    for board, rating in ratings.items():
+        reasons = str(rating.get("descriptors") or "").strip()
+        if board != sexual[0] and reasons and not words.explains_itself(reasons):
+            return None
+    return sexual[0]
 
 
 def _rating_is_adult(board, rating, *, believed=True):
@@ -107,8 +114,12 @@ def _rating_is_adult(board, rating, *, believed=True):
     grade = words.plain(rating.get("rating")).strip()
     if (believed and words.is_sexual_note(reasons)) or _ADULTS_ONLY.fullmatch(grade):
         return True
-    refused = str(rating.get("banned") or "0") not in ("0", "false") or _REFUSED.fullmatch(grade)
-    return bool(refused) and not words.gives_other_reason(reasons, board=True)
+    return _is_refused(rating) and not words.gives_other_reason(reasons, board=True)
+
+
+def _is_refused(rating):
+    grade = words.plain(rating.get("rating")).strip()
+    return str(rating.get("banned") or "0") not in ("0", "false") or bool(_REFUSED.fullmatch(grade))
 
 
 def _is_generated(rating):
@@ -149,6 +160,8 @@ def judge(item, details, tag_names):
         notes, ratings = details.notes, details.ratings
     tagged = [tag_names.get(tag, "") for tag in tags]
     overruled = _overruled(ratings)
+    if (labels & {config.GENERAL_MATURE, config.VIOLENCE}) == {config.GENERAL_MATURE} or words.is_vague(notes):
+        overruled = None  # two warnings that don't say what for are too many
 
     if labels & config.DROP_LABELS or tags & config.DROP_TAGS:
         return Decision(DROP, MATURE)
