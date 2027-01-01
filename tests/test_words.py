@@ -21,7 +21,7 @@ EXAMPLES = {
         "fetishes", "lewdness", "ecchi", "yaoi", "yuri", "waifus", "harem", "booby", "busty",
         "breasts", "tits", "cleavage", "buttocks", "underwear", "lingerie", "panties", "bikini",
         "topless", "unclothed", "without clothes", "undressed", "striptease", "strip-poker",
-        "scantily clad", "skimpy", "provocatively", "risqué", "revealing clothing", "pin-ups",
+        "scantily clad", "skimpily", "skin-tight", "provocatively", "risqué", "revealing clothing", "pin-ups",
         "seduction", "sensuality", "succubus", "uncensored", "horny", "orgasms", "masturbation",
         "suggestive", "fan-service", "orgy", "orgies", "intercourse", "genitalia", "penises",
         "vagina", "love scenes", "making love", "romantic scenes", "intimacy", "intimate scenes",
@@ -40,6 +40,12 @@ EXAMPLES = {
         "性行為", "性表現", "야한", "성인용", "선정성", "성적", "노출",
     ],
     "SEXUAL_SIGNS_IN_NOTES": ["暴力、性", "セクハラ", "水着", "恋愛", "戀愛"],
+    "BROAD_REASONS": ["Sex", "Sexuality", "Sexual Content", "Conteúdo sexual", "性"],
+    "NEUTRAL_REASONS": [
+        "Users Interact", "Online interactivity and chat", "Compras on-line", "Interação de usuários", "Chats",
+        "In-Game Purchases", "In-app purchases", "Compras online", "Crime", "Criminal acts", "Fantasy themes",
+        "Science fiction themes",
+    ],
     "HARMLESS_SIGNS": [
         "可能性", "男性", "女性", "性別", "性别", "性格", "個性", "个性", "特性", "反社會性",
         "反社会性", "危險性", "危险性", "攻擊性", "攻击性", "中毒性", "互動性", "互动性", "人性", "刺激性", "破坏性", "破壞性",
@@ -52,7 +58,7 @@ EXAMPLES = {
         "Medo", "Atos Criminosos", "shooting", "killing", "murder", "death", "dismemberment", "mutilation",
         "suicide", "brutality", "cruelty", "torture", "warfare", "combat", "Profanity",
         "swearing", "cursing", "strong language", "Drugs", "Drogen", "alcohol", "Alkohol",
-        "Álcool", "tobacco", "Gambling", "Glücksspiel",
+        "Álcool", "tobacco", "Tabak", "Gambling", "Glücksspiel",
     ],
     "OTHER_SIGNS": ["暴力", "流血", "出血", "血腥", "恐怖", "폭력성", "공포", "犯罪", "범죄", "약물"],
     "OTHER_REASONS_OF_BOARDS": ["Language", "Langage", "Lenguaje", "Linguagem", "Sprache"],
@@ -68,6 +74,8 @@ CHECKS = {
     "SEXUAL_STEMS": words.is_sexual,
     "SEXUAL_SIGNS": words.is_sexual,
     "SEXUAL_SIGNS_IN_NOTES": words.is_sexual_note,
+    "BROAD_REASONS": lambda text: words.explains_itself(f"{text}, Violence", passing=words.BROAD_REASONS),
+    "NEUTRAL_REASONS": lambda text: words.explains_itself(f"{text}, Violence"),
     "HARMLESS_SIGNS": lambda text: not words.is_sexual_note(text),
     "VAGUE_WORDS": words.is_vague,
     "OTHER_REASONS": words.gives_other_reason,
@@ -117,12 +125,43 @@ def test_ordinary_words_are_not_sexual(text):
     assert not words.is_sexual(text)
 
 
+@pytest.mark.parametrize("text", ["revealing armor", "Revealing attire", "revealing dresses"])
+def test_what_characters_wear_counts(text):
+    assert words.is_sexual(text)
+
+
 def test_notes_are_read_more_strictly_than_descriptions():
     assert words.is_sexual_note("partielle Teilnacktheit")
     assert words.is_sexual_note("seminude")
     assert not words.is_sexual("性")
     assert not words.is_sexual_note("Contains violence and strong language.")
     assert not words.is_sexual_note("暴力\n反社會性")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Violence,\r\nSex,\r\nTobacco Alcohol", "暴力、性", "性，暴力", "Violência\r\nConteúdo sexual\r\n",
+        "Violence &amp; Horror, Sex", "Sex and Violence", "Compras on-line; Conteúdo Sexual.; - Violência",
+    ],
+)  # fmt: skip
+def test_a_broad_word_can_be_passed_over_beside_other_reasons(text):
+    assert words.explains_itself(text, passing=words.BROAD_REASONS)
+    assert not words.explains_itself(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Sex", "Sex, Users Interact", "Violence, Nudity", "Violência\nConteúdo sexual\nNudez", "Violence, Sexo explícito",
+        "Violence, Sexual violence", "Violence, Strong sexual content", "暴力、性暗示", "暴力、性、露骨", "性、暴力、胸部特寫",
+        "暴力、性(遊戲角色穿著凸顯性特徵)", "Violência, Conteúdo sexual, Estupro", "Violência, Explícito",
+        "Violence, Mature themes", "Violence 18+", "Themes and violence", "Violence and romance", "Violência / Beijos", "Violence, Sugestive Themes", "Violence, Comic Mischief", "Violence, Strong Lyrics",
+        "Kekerasan, Ketelanjangan", "S, V", "N/A", "None", "No Descriptors", "Users Interact", "-", ",", "", None,
+    ],
+)  # fmt: skip
+def test_anything_unclear_or_more_exact_explains_nothing(text):
+    assert not words.explains_itself(text, passing=words.BROAD_REASONS)
 
 
 @pytest.mark.parametrize("text", ["18+", "+18 only", "18 plus", "Rated R18", "for ages 18 +"])

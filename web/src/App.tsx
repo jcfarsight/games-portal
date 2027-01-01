@@ -376,7 +376,9 @@ function SettingsPage({
       <p>
         A cover only appears when Steam’s labels, tags, ratings and text for the game show no sign of sexual content or
         nudity. Violent games show theirs. A game marked mature without a reason gets a plain tile with its name, and so
-        does one that couldn’t be checked. Nobody looks at the pictures themselves, so a game with the wrong labels can still show one.
+        does one that couldn’t be checked. When only Taiwan’s or Brazil’s rating board says “sexual content”, nothing else
+        agrees, and North America’s board gives other reasons, the cover still appears. Nobody looks at the pictures
+        themselves, so a game with the wrong labels can still show one.
       </p>
       <h2>Pictures you’ve hidden</h2>
       {hidden === null && <p>This list couldn’t be read.</p>}
